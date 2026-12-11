@@ -610,4 +610,54 @@ export const MIXIE_TOOLS: LLMToolDeclaration[] = [
       required: ['scene_session_id', 'object_name', 'limb', 'target_delta'],
     },
   },
+  {
+    name: 'pack_uv_islands',
+    description: 'Empacota as ilhas UV de uma malha com margem segura para evitar sangramento na pintura PBR.',
+    parameters: {
+      type: 'object',
+      properties: {
+        scene_session_id: { type: 'string' },
+        object_name: { type: 'string', description: 'Nome da malha MESH.' },
+        margin: { type: 'number', description: 'Margem entre ilhas UV (padrão 0.02).' },
+      },
+      required: ['scene_session_id', 'object_name'],
+    },
+  },
+  {
+    name: 'apply_rigify_preset',
+    description: 'Aplica um ciclo de animação procedural compatível com Action Slots do Blender 5.3+ (idle, walk, run, jump) em um personagem rigged.',
+    parameters: {
+      type: 'object',
+      properties: {
+        scene_session_id: { type: 'string' },
+        object_name: { type: 'string', description: 'Nome da malha rigged.' },
+        preset: { type: 'string', enum: ['idle', 'walk', 'run', 'jump'], description: 'Ciclo de animação desejado.' },
+      },
+      required: ['scene_session_id', 'object_name', 'preset'],
+    },
+  },
+  {
+    name: 'apply_foot_lock',
+    description: 'Trava o contato dos pés da malha no plano do solo (Y=0) para eliminar deslizamento durante animações.',
+    parameters: {
+      type: 'object',
+      properties: {
+        scene_session_id: { type: 'string' },
+        object_name: { type: 'string', description: 'Nome da malha.' },
+        floor_y: { type: 'number', description: 'Altura do solo em metros (padrão 0).' },
+      },
+      required: ['scene_session_id', 'object_name'],
+    },
+  },
+  {
+    name: 'export_blender_53',
+    description: 'Gera e baixa o script Python (bpy) de reconstrução completa da cena, Bone Collections, Action Slots e materiais Principled BSDF para Blender 5.3+.',
+    parameters: {
+      type: 'object',
+      properties: {
+        scene_session_id: { type: 'string' },
+      },
+      required: ['scene_session_id'],
+    },
+  },
 ];

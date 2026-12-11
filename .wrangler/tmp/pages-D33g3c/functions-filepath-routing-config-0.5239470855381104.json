@@ -1,0 +1,29 @@
+{
+  "routes": [
+    {
+      "routePath": "/api/llm/chat",
+      "mountPath": "/api/llm",
+      "method": "POST",
+      "module": [
+        "api/llm/chat.ts:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/api/llm/models",
+      "mountPath": "/api/llm",
+      "method": "GET",
+      "module": [
+        "api/llm/models.ts:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/health",
+      "mountPath": "/api",
+      "method": "GET",
+      "module": [
+        "api/health.ts:onRequestGet"
+      ]
+    }
+  ],
+  "baseURL": "/"
+}

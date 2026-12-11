@@ -442,13 +442,13 @@ export function App() {
           setAnimationFrame: frame => st.setAnimationFrame(frame),
           insertKeyframe: () => {
             if (st.selectedId) {
-              st.insertKeyframe(st.selectedId, st.timelineFrame);
+              st.insertKeyframe({ targetId: st.selectedId, frame: st.timelineFrame });
               st.pushToast('info', 'Keyframe inserido');
             }
           },
           deleteKeyframeAtFrame: () => {
             if (st.selectedId) {
-              st.deleteKeyframe(st.selectedId, st.timelineFrame);
+              st.deleteKeyframe(st.selectedId);
               st.pushToast('info', 'Keyframe removido');
             }
           },
@@ -988,7 +988,7 @@ export function App() {
         onClose={() => setPieMenu(prev => ({ ...prev, open: false }))}
         onAction={() => setPieMenu(prev => ({ ...prev, open: false }))}
       />
-      {tourOpen && <TourOverlay onClose={() => setTourOpen(false)} />}
+      {tourOpen && <TourOverlay isOpen={tourOpen} onClose={() => setTourOpen(false)} />}
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       {/* Render Preview Modal */}
@@ -1114,3 +1114,6 @@ export function App() {
 }
 
 export default App;
+
+
+
