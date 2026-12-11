@@ -67,7 +67,7 @@ async function callWithRetry<T>(fn: () => Promise<T>, signal?: AbortSignal): Pro
 async function chatGemini(req: LLMChatRequest): Promise<LLMChatResponse> {
   const resp = await fetch('/api/llm/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(req.providerConfig.apiKey ? { 'x-gemini-api-key': req.providerConfig.apiKey } : {}) },
     signal: req.signal,
     body: JSON.stringify({
       model: req.model,
@@ -397,3 +397,4 @@ export const LLMClient = {
     }
   },
 };
+

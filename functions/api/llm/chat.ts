@@ -36,7 +36,7 @@ function convertSchema(schema: Record<string, unknown> | undefined): Record<stri
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const apiKey = context.env.GEMINI_API_KEY;
+  const apiKey = context.request.headers.get("x-gemini-api-key") || context.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return Response.json({ error: 'GEMINI_API_KEY não configurada nas Variáveis de Ambiente da Cloudflare Pages.' }, { status: 400 });
   }
@@ -138,4 +138,5 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return Response.json({ error: message }, { status: 500 });
   }
 };
+
 
