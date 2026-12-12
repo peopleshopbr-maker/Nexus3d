@@ -2,9 +2,10 @@ node_modules/
 build/
 dist/
 coverage/
+.vite/
+*.tsbuildinfo
+.aistudio/
 .DS_Store
 *.log
 .env*
 !.env.example
-
-.wrangler/

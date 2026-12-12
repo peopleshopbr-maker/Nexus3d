@@ -1,6 +1,6 @@
 {
-  "name": "Nexus3D - Blender 5.3 Overlay",
-  "description": "Open-source 3D editor overlay built on Blender 5.3+ with AI Agent, Layered PBR Painting, and Mesh Tools.",
+  "name": "Nexus3D Studio",
+  "description": "Unified Blender 5.3+ 3D modeling, rigging, PBR texture painting, LabActions animation & MoGraph pipeline.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

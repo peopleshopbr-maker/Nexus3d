@@ -1,49 +1,110 @@
 import React from 'react';
 
-export interface PillTabItem<T extends string = string> {
+export interface StudioTabItem<T extends string> {
   id: T;
-  label: string;
+  label: React.ReactNode;
   icon?: React.ReactNode;
-  badge?: string;
+  disabled?: boolean;
+  title?: string;
 }
 
-export interface TabsProps<T extends string = string> {
-  items: PillTabItem<T>[];
-  active: T;
-  onChange: (id: T) => void;
+export interface StudioTabsProps<T extends string> {
+  items: StudioTabItem<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  ariaLabel?: string;
   className?: string;
 }
 
-export function Tabs<T extends string = string>({ items, active, onChange, className = '' }: TabsProps<T>) {
+export function StudioTabs<T extends string>({
+  items,
+  value,
+  onChange,
+  ariaLabel,
+  className = '',
+}: StudioTabsProps<T>) {
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[#0C0C0D]/90 border border-[#414141]/50 ${className}`}
+      aria-label={ariaLabel}
+      className={`flex items-center gap-1 p-0.5 rounded bg-surface-input border border-border-panel ${className}`}
     >
-      {items.map(item => {
-        const isActive = item.id === active;
+      {items.map((item) => {
+        const active = item.id === value;
         return (
           <button
             key={item.id}
+            type="button"
             role="tab"
-            aria-selected={isActive}
+            aria-selected={active}
+            disabled={item.disabled}
+            title={item.title}
             onClick={() => onChange(item.id)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all duration-150 cursor-pointer whitespace-nowrap ${
-              isActive
-                ? 'bg-[#4169E1] text-white shadow-[0_1px_8px_rgba(65, 105, 225,0.35)]'
-                : 'text-[#BDBDBD] hover:text-[#F2F2F2] hover:bg-white/5'
+            className={`flex-1 py-1 px-2 rounded text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-45 disabled:cursor-not-allowed ${
+              active
+                ? 'bg-accent-primary-muted text-accent-primary border border-accent-primary/35'
+                : 'text-text-muted hover:text-text-primary border border-transparent'
             }`}
           >
             {item.icon}
             <span>{item.label}</span>
-            {item.badge && (
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface TabItem<T extends string> {
+  id: T;
+  label: React.ReactNode;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  title?: string;
+}
+
+export interface TabsProps<T extends string> {
+  items: TabItem<T>[];
+  active: T;
+  onChange: (value: T) => void;
+  className?: string;
+}
+
+export function Tabs<T extends string>({
+  items,
+  active,
+  onChange,
+  className = '',
+}: TabsProps<T>) {
+  return (
+    <div
+      role="tablist"
+      className={`flex items-center gap-1 p-1 rounded-[8px] bg-[#0C0F14] border border-[#263140] ${className}`}
+    >
+      {items.map(item => {
+        const isSelected = item.id === active;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={isSelected}
+            disabled={item.disabled}
+            title={item.title}
+            onClick={() => onChange(item.id)}
+            className={`relative px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 ${
+              isSelected
+                ? 'bg-[#1C2A3B] text-[#4EC9D3] font-semibold'
+                : 'text-[#8793A4] hover:text-[#E7ECF3] hover:bg-[#171F2B]'
+            }`}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+            {isSelected && (
               <span
-                className={`px-1 py-0.2 rounded-full text-[9px] font-mono ${
-                  isActive ? 'bg-black/25 text-white' : 'bg-[#222224] text-[#8A8A8A]'
-                }`}
-              >
-                {item.badge}
-              </span>
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2 right-2 bottom-0 h-[2px] rounded-full bg-[#4EC9D3]"
+              />
             )}
           </button>
         );

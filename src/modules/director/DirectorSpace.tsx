@@ -17,6 +17,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useProjectStore, getActiveScene, makeUuid, createDefaultShot } from '../../store/projectStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import { exportSceneToGLTF, exportSceneToBlender53Python } from '../../lib/sceneExporter';
 import type {
   CameraAspectRatio,
@@ -549,6 +550,14 @@ export const DirectorSpace: React.FC = () => {
           </Button>
           <Button size="xs" variant="primary" disabled={isExportingWebm} onClick={exportWebmVideo}>
             <Film className="w-3 h-3" /> {isExportingWebm ? 'Gravando WebM...' : 'Exportar WebM'}
+          </Button>
+          <Button
+            size="xs"
+            variant="accent"
+            onClick={() => useSettingsStore.getState().updateLayout({ activeSpace: 'labactions' })}
+            title="Abrir LabActions Studio (Clips, Strips, Onion Skin & MoGraph)"
+          >
+            <Sparkles className="w-3 h-3" /> LabActions Studio
           </Button>
         </div>
       </div>

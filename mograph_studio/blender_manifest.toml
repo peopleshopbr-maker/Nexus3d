@@ -1,0 +1,36 @@
+# MoGraph Studio C4D-Flow — Blender 5.3+ Extension Manifest
+# https://docs.blender.org/manual/en/latest/advanced/extensions/getting_started.html
+
+schema_version = "1.0.0"
+
+id = "mograph_studio_c4d_flow"
+version = "1.0.0"
+name = "MoGraph Studio C4D-Flow"
+tagline = "Cloners, Effectors e Motion Design estilo C4D como camada sobre Geometry Nodes"
+maintainer = "MoGraph Studio"
+type = "add-on"
+
+tags = ["Motion Graphic", "Geometry Nodes", "Animation", "Object"]
+
+blender_version_min = "4.2.0"
+# 5.3+ é o alvo de desenvolvimento; a API usada (interface.new_socket, Simulation
+# Zone, extrusão via bpy.types.Curve) é estável a partir do 4.2 LTS.
+blender_version_max = "6.0.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+# Sem access = roda em modo "Extension" (Add-ons da preferência), sandbox de escopos.
+# Não declaramos permissions que não usamos (zero acesso a arquivos fora do export).
+
+[permissions]
+network = "Exportação GLB opcional não usa rede; reservado para futuras integrações Web."
+files = "Operador de exportação escreve apenas o arquivo .glb escolhido pelo usuário."
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "*.pyc",
+  "*.pyo",
+  "*.blend1",
+  "tests/",
+]

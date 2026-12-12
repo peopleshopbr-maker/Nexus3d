@@ -8,6 +8,8 @@ export type SpaceTab =
   | 'moodboard'
   | 'rigging'
   | 'camera'
+  | 'theatre'
+  | 'labactions'
   | 'assets'
   | 'textures'
   | 'codebase';

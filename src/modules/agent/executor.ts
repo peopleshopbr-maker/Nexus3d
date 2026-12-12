@@ -1,6 +1,3 @@
-import { applyFootLockClamp } from '../animation/riggingEngine';
-import { packUvIslands } from '../uv-editor/uvAlgorithms';
-import { buildBlender53PythonScript } from '../../lib/sceneExporter';
 import {
   useProjectStore,
   getActiveScene,
@@ -1377,121 +1374,6 @@ export async function executeAgentTool(
     };
   }
 
-    if (toolName === 'pack_uv_islands') {
-    const name = String(args.object_name || '');
-    const obj = findObjectByNameOrId(targetScene, name);
-    if (!obj || obj.type !== 'MESH') {
-      const err = `Malha '${name}' não encontrada.`;
-      return { response: { error: err, available: availableNames() }, summary: err, error: err };
-    }
-    const margin = clampNum(args.margin, 0.001, 0.2, 0.02);
-    const geo = buildBufferGeometryFromSpec(obj);
-    const pos = Array.from((geo.getAttribute('position')?.array as Float32Array) || []);
-    const uvAttr = geo.getAttribute('uv');
-    const curUvs = uvAttr ? Array.from(uvAttr.array as Float32Array) : [];
-    const idxAttr = geo.getIndex();
-    const idx = idxAttr ? Array.from(idxAttr.array as Uint16Array | Uint32Array) : undefined;
-    geo.dispose();
-
-    const baseUvs = curUvs.length > 0 ? curUvs : unwrapGeometry(pos, idx, 'box');
-    const packedUvs = packUvIslands(baseUvs, pos, idx, margin);
-
-    store.mutateActiveScene(
-      sc => {
-        const o = sc.objects[obj.id];
-        if (!o) return false;
-        o.geometry = {
-          ...(o.geometry || { kind: 'custom' }),
-          kind: o.geometry?.kind || 'custom',
-          customPositions: o.geometry?.customPositions || pos,
-          indices: o.geometry?.indices || idx,
-          uvs: packedUvs,
-        };
-      },
-      { label: `Mixie: pack UV islands (${margin})`, source: 'agent', targetSceneId: targetScene.id }
-    );
-
-    return {
-      receiptId,
-      changedIds: [obj.id],
-      response: { receipt_id: receiptId, ok: true, margin },
-      summary: `Ilhas UV empacotadas em ${obj.name} (margem ${margin})`,
-    };
-  }
-
-  if (toolName === 'apply_rigify_preset') {
-    const name = String(args.object_name || '');
-    const preset = String(args.preset || 'walk') as 'idle' | 'walk' | 'run' | 'jump';
-    const obj = findObjectByNameOrId(targetScene, name);
-    if (!obj || !obj.rig) {
-      const err = `Objeto rigged '${name}' não encontrado.`;
-      return { response: { error: err, available: availableNames() }, summary: err, error: err };
-    }
-    store.applyRigifyAnimationPreset(obj.id, preset);
-    return {
-      receiptId,
-      changedIds: [obj.id],
-      response: { receipt_id: receiptId, ok: true, preset },
-      summary: `Ciclo '${preset}' aplicado em ${obj.name} (Action Slot Blender 5.3)`,
-    };
-  }
-
-  if (toolName === 'apply_foot_lock') {
-    const name = String(args.object_name || '');
-    const obj = findObjectByNameOrId(targetScene, name);
-    if (!obj || obj.type !== 'MESH') {
-      const err = `Malha '${name}' não encontrada.`;
-      return { response: { error: err, available: availableNames() }, summary: err, error: err };
-    }
-    const floorY = clampNum(args.floor_y, -100, 100, 0);
-    const geo = buildBufferGeometryFromSpec(obj);
-    applyFootLockClamp(geo, floorY);
-    const pos = Array.from((geo.getAttribute('position')?.array as Float32Array) || []);
-    const idxAttr = geo.getIndex();
-    const idx = idxAttr ? Array.from(idxAttr.array as Uint16Array | Uint32Array) : undefined;
-    geo.dispose();
-
-    store.mutateActiveScene(
-      sc => {
-        const o = sc.objects[obj.id];
-        if (!o) return false;
-        o.geometry = {
-          ...(o.geometry || { kind: 'custom' }),
-          kind: o.geometry?.kind || 'custom',
-          customPositions: pos,
-          indices: o.geometry?.indices || idx,
-        };
-      },
-      { label: `Mixie: foot lock (Y=${floorY})`, source: 'agent', targetSceneId: targetScene.id }
-    );
-
-    return {
-      receiptId,
-      changedIds: [obj.id],
-      response: { receipt_id: receiptId, ok: true, floor_y: floorY },
-      summary: `Foot Lock aplicado em ${obj.name} (Y=${floorY})`,
-    };
-  }
-
-  if (toolName === 'export_blender_53') {
-    const pyScript = buildBlender53PythonScript(targetScene);
-    if (typeof window !== 'undefined') {
-      const blob = new Blob([pyScript], { type: 'text/x-python;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${targetScene.name.replace(/\s+/g, '_').toLowerCase()}_blender53.py`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-    return {
-      receiptId,
-      changedIds: [],
-      response: { receipt_id: receiptId, ok: true, script_bytes: pyScript.length },
-      summary: `Script Python Blender 5.3+ exportado (${pyScript.length} bytes)`,
-    };
-  }
-
   const unknownErr = `Ferramenta desconhecida: ${toolName}`;
   return { response: { error: unknownErr }, summary: unknownErr, error: unknownErr };
 }
@@ -1499,8 +1381,3 @@ export async function executeAgentTool(
 export function resolveCurrentAgentScene() {
   return getActiveScene(useProjectStore.getState().project);
 }
-
-
-
-
-

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>3D Studio Web UI Example</title>
+  <link rel="stylesheet" href="./studioStudioLight.css">
+</head>
+<body class="studio-root">
+
+  <div class="studio-layout">
+    <!-- Viewport 3D Canvas -->
+    <div class="viewport-canvas"></div>
+
+    <!-- Status Toast (Top Left) -->
+    <div class="status-toast">
+      <div class="status-spinner"></div>
+      <div class="status-content">
+        <div class="status-title">Generating motion...</div>
+        <div class="status-subtitle">Model: Kimodo v1 (SOMA-77)</div>
+      </div>
+    </div>
+
+    <!-- Top Toolbar (Top Right) -->
+    <div class="top-toolbar">
+      <button type="button" class="toolbar-btn">Instructions</button>
+      <button type="button" class="toolbar-btn">Project Page</button>
+      <button type="button" class="toolbar-btn">Github</button>
+      <div class="toolbar-toggle">
+        <span class="toggle-option active">Studio</span>
+        <span class="toggle-option">Raw</span>
+      </div>
+    </div>
+
+    <!-- Inspector Sidebar (Right) -->
+    <aside class="inspector-sidebar">
+      <div class="inspector-header">
+        <span>Motion Inspector</span>
+        <span style="font-size: 10px; color: var(--text-muted);">Experimental</span>
+      </div>
+
+      <div class="segmented-tabs">
+        <button type="button" class="tab-btn active">Generate</button>
+        <button type="button" class="tab-btn">Visualize</button>
+        <button type="button" class="tab-btn">Settings</button>
+      </div>
+
+      <div class="inspector-body">
+        <div class="inspector-section">
+          <div class="section-title">
+            <span>Prompt Parameters</span>
+            <span>▾</span>
+          </div>
+          <div class="section-content">
+            <div class="control-row">
+              <label>Duration (s)</label>
+              <input type="number" class="control-input" value="4.0" step="0.5" />
+            </div>
+            <div class="control-row">
+              <label>Seed</label>
+              <input type="number" class="control-input" value="42" />
+            </div>
+            <div class="control-row">
+              <label>Guidance</label>
+              <div class="range-slider-wrapper">
+                <input type="range" class="range-slider" min="1" max="10" value="7" />
+                <span style="font-size: 10px; font-variant-numeric: tabular-nums;">7.0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector-footer">
+        <button type="button" class="btn-secondary-full">Load model</button>
+        <button type="button" class="btn-primary-full">Generate motion</button>
+      </div>
+    </aside>
+
+    <!-- Timeline Dock (Bottom) -->
+    <footer class="timeline-dock">
+      <div class="timeline-tracks-header">
+        <div class="timeline-tracks-title">Tracks (7)</div>
+        <div class="track-item-label active">Prompts</div>
+        <div class="track-item-label">Full-Body</div>
+        <div class="track-item-label">2D Root</div>
+        <div class="track-item-label">Left Hand</div>
+        <div class="track-item-label">Right Hand</div>
+      </div>
+
+      <div class="timeline-grid-area">
+        <div class="timeline-ruler">
+          <span class="ruler-tick active">0</span>
+          <span class="ruler-tick">12</span>
+          <span class="ruler-tick">24</span>
+          <span class="ruler-tick">36</span>
+          <span class="ruler-tick">48</span>
+          <span class="ruler-tick">60</span>
+        </div>
+        <div class="timeline-lanes">
+          <div class="timeline-lane">
+            <div class="timeline-clip" style="left: 12px; width: 120px;">
+              <span>Crouch Idle Loop</span>
+              <span class="clip-badge">4.0s</span>
+            </div>
+          </div>
+          <div class="timeline-lane">
+            <div class="timeline-clip" style="left: 140px; width: 150px; background-color: var(--accent-primary);">
+              <span>Punch Jab</span>
+              <span class="clip-badge">5.0s</span>
+            </div>
+          </div>
+          <div class="timeline-lane"></div>
+          <div class="timeline-lane"></div>
+          <div class="timeline-lane"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+</body>
+</html>

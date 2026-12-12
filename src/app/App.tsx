@@ -26,6 +26,9 @@ import {
   PackagePlus,
   Monitor,
   Bone,
+  Film,
+  Clapperboard,
+  Archive,
 } from 'lucide-react';
 import { useProjectStore, getActiveScene } from '../store/projectStore';
 import { useChatStore } from '../store/chatStore';
@@ -33,7 +36,6 @@ import { useSettingsStore } from '../store/settingsStore';
 import type { SpaceTab } from '../store/types';
 import { resolveCatalog } from '../i18n/translations';
 import { PreferencesModal } from '../components/PreferencesModal';
-import { SplashScreenModal } from '../components/SplashScreenModal';
 import { PieMenuOverlay, type PieMenuKind } from '../components/PieMenuOverlay';
 import { NexusLogo } from '../components/NexusLogo';
 import { Tabs, Button, IconButton, Modal, ToastStack, ErrorBoundary } from '../components/ui';
@@ -55,10 +57,25 @@ import { GenerationModal } from '../modules/generation/GenerationModal';
 import { CommandPaletteModal, type CommandItem } from '../modules/onboarding/CommandPaletteModal';
 import { TourOverlay } from '../modules/onboarding/TourOverlay';
 import { publishSceneToStandaloneHtml } from '../modules/publish/publishHtml';
-import { exportSceneToGLTF, exportSceneToOBJ, exportSceneToSTL, exportSceneToBlender53Python } from '../lib/sceneExporter';
+import {
+  exportSceneToGLTF,
+  exportSceneToOBJ,
+  exportSceneToSTL,
+  exportSceneToBlender53Python,
+  exportSceneToLabActionsZip,
+} from '../lib/sceneExporter';
 import { parse3DModelFileBundle } from '../lib/gltfImporter';
 import { unwrapGeometry, packUvIslands } from '../modules/uv-editor/uvAlgorithms';
 import { buildBufferGeometryFromSpec } from '../lib/threeMeshBuilder';
+import LabActionsApp from '../App';
+import { StudioWorkspace } from '../theatre/components/StudioWorkspace';
+import {
+  inspectBlendFile,
+  type BlendAuditReport,
+  importAlex3dProject,
+  inspectHdrBuffer,
+  setCustomHdrEnvironmentBuffer,
+} from '../three/al3dExternalAdapter';
 
 export function App() {
   const project = useProjectStore(s => s.project);
@@ -111,6 +128,7 @@ export function App() {
   const [renameDraft, setRenameDraft] = useState('');
   const [diagnosticsModalOpen, setDiagnosticsModalOpen] = useState(false);
   const [diagnosticsJson, setDiagnosticsJson] = useState('');
+  const [blendReportModal, setBlendReportModal] = useState<BlendAuditReport | null>(null);
 
   const projectFileRef = useRef<HTMLInputElement>(null);
   const modelImportRef = useRef<HTMLInputElement>(null);
@@ -170,7 +188,78 @@ export function App() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const lower = file.name.toLowerCase();
     try {
+      if (lower.endsWith('.blend')) {
+        const report = await inspectBlendFile(await file.arrayBuffer(), file.name);
+        setBlendReportModal(report);
+        pushToast(
+          'success',
+          `Arquivo .blend auditado (${report.blenderVersion})`,
+          `${report.meshes.length} malha(s), ${report.armatures.length} armature(s), ${report.actions.length} action(s).`
+        );
+        return;
+      }
+
+      if (lower.endsWith('.alex3d.zip') || lower.endsWith('.alex3d.json')) {
+        const alex = await importAlex3dProject(file);
+        if (alex.embeddedGlbFile) {
+          const bundle = await parse3DModelFileBundle(alex.embeddedGlbFile);
+          if (bundle.parts.length > 0) {
+            const summary = importModelBundleIntoScene(bundle, alex.projectName);
+            if (summary.rootSelectId) {
+              setTimeout(() => {
+                useProjectStore.getState().focusSelectedFn?.();
+              }, 80);
+            }
+          }
+        }
+        useProjectStore.getState().mutateActiveScene(
+          sc => {
+            sc.render.fps = alex.fps;
+            if (!sc.animation) {
+              sc.animation = {
+                fps: alex.fps,
+                currentFrame: 1,
+                startFrame: 1,
+                endFrame: 120,
+                keyframes: [],
+                markers: [],
+              };
+            } else {
+              sc.animation.fps = alex.fps;
+            }
+          },
+          { label: `Importar Alex3D (${alex.projectName})` }
+        );
+        pushToast(
+          'success',
+          'Projeto .alex3d importado',
+          `${alex.projectName} (${alex.fps} fps)${alex.embeddedGlbFile ? ' com GLB embutido' : ''}.`
+        );
+        return;
+      }
+
+      if (lower.endsWith('.hdr')) {
+        const buffer = await file.arrayBuffer();
+        const hdrSummary = inspectHdrBuffer(buffer);
+        setCustomHdrEnvironmentBuffer(file.name, buffer);
+        useProjectStore.getState().mutateActiveScene(
+          sc => {
+            sc.world.hdri = 'studio';
+            sc.world.color = hdrSummary.hexColor;
+            sc.world.strength = Math.max(0.8, sc.world.strength || 1.2);
+          },
+          { label: `HDRI (${file.name})` }
+        );
+        pushToast(
+          'success',
+          'Ambiente HDRI aplicado',
+          `${file.name} (${hdrSummary.width}×${hdrSummary.height}) carregado na cena.`
+        );
+        return;
+      }
+
       const bundle = await parse3DModelFileBundle(file);
       if (bundle.parts.length === 0) {
         pushToast('warn', 'Arquivo vazio', 'Nenhuma malha encontrada no arquivo 3D.');
@@ -200,7 +289,7 @@ export function App() {
     }
   };
 
-  const handleExport3D = useCallback(async (format: 'glb' | 'gltf' | 'obj' | 'stl' | 'blender53') => {
+  const handleExport3D = useCallback(async (format: 'glb' | 'gltf' | 'obj' | 'stl' | 'blender53' | 'studiozip') => {
     const st = useProjectStore.getState();
     const activeSc = getActiveScene(st.project);
     try {
@@ -216,6 +305,9 @@ export function App() {
       } else if (format === 'stl') {
         const filename = exportSceneToSTL(activeSc);
         st.pushToast('success', 'Exportado STL', `${filename} baixado.`);
+      } else if (format === 'studiozip') {
+        const filename = await exportSceneToLabActionsZip(activeSc);
+        st.pushToast('success', 'Pacote Studio (.zip) exportado', `${filename} com GLB, GLTF, Blender 5.3+ e manifest.`);
       } else {
         const filename = exportSceneToBlender53Python(activeSc);
         st.pushToast('success', 'Exportado Blender 5.3+ (.py)', `${filename} com Action Slots e Principled BSDF.`);
@@ -310,6 +402,14 @@ export function App() {
       const st = useProjectStore.getState();
       const lyt = useSettingsStore.getState().layout;
       const sc = getActiveScene(st.project);
+
+      if (lyt.activeSpace === 'labactions') {
+        if (!isTextInput && (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || e.key === 'F3')) {
+          e.preventDefault();
+          setCmdOpen(o => !o);
+        }
+        return;
+      }
 
       handleBlenderKeyDown(
         {
@@ -442,13 +542,17 @@ export function App() {
           setAnimationFrame: frame => st.setAnimationFrame(frame),
           insertKeyframe: () => {
             if (st.selectedId) {
-              st.insertKeyframe({ targetId: st.selectedId, frame: st.timelineFrame });
+              st.insertKeyframe({
+                targetId: st.selectedId,
+                boneId: st.selectedBoneId || undefined,
+                frame: st.timelineFrame,
+              });
               st.pushToast('info', 'Keyframe inserido');
             }
           },
           deleteKeyframeAtFrame: () => {
             if (st.selectedId) {
-              st.deleteKeyframe(st.selectedId);
+              st.deleteKeyframeAtFrame(st.selectedId, st.timelineFrame, st.selectedBoneId || undefined);
               st.pushToast('info', 'Keyframe removido');
             }
           },
@@ -474,9 +578,14 @@ export function App() {
     { id: 'pintura', label: 'Pintura', icon: <Layers className="w-3.5 h-3.5" /> },
     { id: 'rigging', label: 'Rigging', icon: <Bone className="w-3.5 h-3.5" /> },
     { id: 'camera', label: 'Câmera & Animação', icon: <Video className="w-3.5 h-3.5" /> },
+    { id: 'theatre', label: 'Animação', icon: <Clapperboard className="w-3.5 h-3.5" /> },
+    { id: 'labactions', label: 'LabActions Studio', icon: <Film className="w-3.5 h-3.5" /> },
   ];
 
   const activeHeaderTab = spaceTabs.some(t => t.id === layout.activeSpace) ? layout.activeSpace : 'cena';
+  const activeTabLabel = spaceTabs.find(t => t.id === activeHeaderTab)?.label ?? 'Cena';
+  const selectedObj = selectedId ? scene.objects[selectedId] : undefined;
+  const interactionMode = useProjectStore(s => s.interactionMode);
   const activeJobsCount = 0;
 
   const contextCommands: CommandItem[] = [];
@@ -572,7 +681,9 @@ export function App() {
 
   const commands: CommandItem[] = [
     ...contextCommands,
-    { id: 'import_3d', label: 'Importar 3D (.glb, .gltf, .fbx, .obj)', action: () => modelImportRef.current?.click() },
+    { id: 'open_labactions', label: 'Abrir LabActions Studio (Motion & NLA)', action: () => updateLayout({ activeSpace: 'labactions' }) },
+    { id: 'import_3d', label: 'Importar 3D / .blend / .alex3d / .hdr', action: () => modelImportRef.current?.click() },
+    { id: 'export_studio_zip', label: 'Exportar Pacote Studio (.zip)', action: () => void handleExport3D('studiozip') },
     { id: 'export_glb', label: 'Exportar Cena 3D (.glb)', action: () => void handleExport3D('glb') },
     { id: 'export_gltf', label: 'Exportar Cena 3D (.gltf)', action: () => void handleExport3D('gltf') },
     { id: 'export_obj', label: 'Exportar Cena 3D (.obj)', action: () => void handleExport3D('obj') },
@@ -597,18 +708,24 @@ export function App() {
   ];
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#0C0C0D] text-[#F2F2F2] font-sans select-none">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#0C0F14] text-[#E7ECF3] font-sans select-none">
       {/* Top Header Contract */}
-      <header className="h-11 px-4 bg-[#161617]/95 border-b border-[#414141]/45 flex items-center justify-between gap-8 shrink-0 z-20">
+      <header className="h-12 px-4 bg-[#10151E] border-b border-[#263140] flex items-center justify-between gap-4 shrink-0 z-20">
         <div className="flex items-center gap-3 shrink-0" ref={projectMenuWrapRef}>
           <button
             type="button"
             onClick={() => setProjectMenuOpen(o => !o)}
-            className="flex items-center gap-2 font-bold tracking-tight text-white hover:text-[#93C5FD] transition-colors cursor-pointer"
+            className="flex items-center gap-2.5 font-bold tracking-tight text-[#E7ECF3] hover:text-[#4EC9D3] transition-colors cursor-pointer"
           >
-            <NexusLogo className="w-5 h-5 text-[#4169E1]" />
-            <span className="text-sm">Nexus3D</span>
+            <span className="w-7 h-7 rounded-[8px] bg-[#1C2D45] flex items-center justify-center shrink-0">
+              <NexusLogo className="w-4 h-4 text-[#4EC9D3]" />
+            </span>
+            <span className="flex flex-col items-start leading-none">
+              <span className="text-[13px] font-bold">Nexus3D</span>
+              <span className="text-[8px] font-medium text-[#8793A4]">Blender 5.3+ • AL3D</span>
+            </span>
           </button>
+          <span className="h-6 w-px bg-[#263140]" aria-hidden="true" />
           <div className="relative">
             <Button size="xs" variant="secondary" onClick={() => setProjectMenuOpen(o => !o)}>
               <span>{project.name}</span>
@@ -663,7 +780,19 @@ export function App() {
                   className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] hover:bg-[#4169E1]/20 cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
-                    <PackagePlus className="w-3.5 h-3.5 text-[#4169E1]" /> Importar 3D (.glb/.gltf/.fbx/.obj)
+                    <PackagePlus className="w-3.5 h-3.5 text-[#4EC9D3]" /> Importar 3D / .blend / .alex3d / .hdr
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleExport3D('studiozip');
+                    setProjectMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] hover:bg-[#4169E1]/20 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Archive className="w-3.5 h-3.5 text-[#4EC9D3]" /> Exportar Pacote Studio (.zip)
                   </span>
                 </button>
                 <button
@@ -732,6 +861,16 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => {
+                    updateLayout({ activeSpace: 'labactions' });
+                    setProjectMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[6px] hover:bg-[#4169E1]/20 cursor-pointer"
+                >
+                  <Film className="w-3.5 h-3.5 text-[#4EC9D3]" /> Abrir LabActions Studio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     publishSceneToStandaloneHtml(scene);
                     setProjectMenuOpen(false);
                   }}
@@ -763,7 +902,7 @@ export function App() {
           <input
             ref={modelImportRef}
             type="file"
-            accept=".glb,.gltf,.fbx,.obj"
+            accept=".glb,.gltf,.fbx,.obj,.blend,.hdr,.alex3d.zip,.alex3d.json"
             onChange={handleImport3DModel}
             className="hidden"
           />
@@ -773,28 +912,38 @@ export function App() {
           items={spaceTabs}
           active={activeHeaderTab}
           onChange={sp => updateLayout({ activeSpace: sp })}
-          className="overflow-x-auto max-w-[54vw]"
+          className="overflow-x-auto max-w-[58vw]"
         />
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <Button size="xs" variant="secondary" onClick={() => setGenModalOpen(true)} title="Geração 3D, Retopologia e Fila de Jobs">
-            <Wand2 className="w-3 h-3 text-[#4169E1]" />
+          <button
+            type="button"
+            onClick={() => setGenModalOpen(true)}
+            title="Geração 3D, Retopologia e Fila de Jobs"
+            className="h-8 px-3 rounded-[8px] bg-[#4A8DF2] hover:bg-[#3B7FE6] text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Gerar 3D</span>
             {activeJobsCount > 0 && (
-              <span className="ml-0.5 px-1.5 py-0 rounded-full bg-[#4169E1] text-white font-mono text-[9px]">
+              <span className="ml-0.5 px-1.5 py-0 rounded-full bg-black/25 text-white font-mono text-[9px]">
                 {activeJobsCount}
               </span>
             )}
-          </Button>
+          </button>
 
-          <Button size="xs" variant="secondary" onClick={() => setLlmModalOpen(true)} title="Provedor e Modelos de IA">
-            <Sparkles className="w-3 h-3 text-[#4169E1]" />
+          <button
+            type="button"
+            onClick={() => setLlmModalOpen(true)}
+            title="Provedor e Modelos de IA"
+            className="h-8 px-2.5 rounded-[8px] bg-[#171F2B] border border-[#263140] hover:border-[#4EC9D3]/60 text-[#E7ECF3] text-[10px] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#4EC9D3]" />
             <span className="hidden lg:inline font-mono text-[10px]">
               {llm.activeProvider === 'gemini'
                 ? llm.textModel
                 : `${llm.activeProvider}:${llm.providers[llm.activeProvider].selectedModel}`}
             </span>
-          </Button>
+          </button>
 
           <IconButton onClick={() => setCmdOpen(true)} label="Buscar comandos (Ctrl+K / F3)">
             <Search className="w-3.5 h-3.5" />
@@ -832,14 +981,14 @@ export function App() {
           <div className="flex-1 flex min-w-0 min-h-0">
             {layout.outlinerOpen && (
               <aside
-                className="shrink-0 bg-[#161617]/95 border-r border-[#414141]/45 flex flex-col min-h-0"
+                className="shrink-0 bg-[#111722] border-r border-[#263140] flex flex-col min-h-0"
                 style={{ width: layout.outlinerWidth }}
               >
                 <OutlinerPanel />
               </aside>
             )}
 
-            <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0 relative bg-[#0B1119]">
               <ErrorBoundary name="Viewport Principal">
                 <Viewport3D isPt />
               </ErrorBoundary>
@@ -847,7 +996,7 @@ export function App() {
 
             {layout.propertiesOpen && (
               <aside
-                className="shrink-0 bg-[#161617]/95 border-l border-[#414141]/45 flex flex-col min-h-0"
+                className="shrink-0 bg-[#111722] border-l border-[#263140] flex flex-col min-h-0"
                 style={{ width: layout.propertiesWidth }}
               >
                 <PropertiesPanel />
@@ -916,7 +1065,21 @@ export function App() {
           </div>
         )}
 
+        {layout.activeSpace === 'theatre' && (
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+            <ErrorBoundary name="Motion Studio">
+              <StudioWorkspace />
+            </ErrorBoundary>
+          </div>
+        )}
 
+        {layout.activeSpace === 'labactions' && (
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+            <ErrorBoundary name="LabActions Studio">
+              <LabActionsApp embedded />
+            </ErrorBoundary>
+          </div>
+        )}
 
         {/* Floating Mixie Chat / Agent Assistant */}
         <div
@@ -988,7 +1151,7 @@ export function App() {
         onClose={() => setPieMenu(prev => ({ ...prev, open: false }))}
         onAction={() => setPieMenu(prev => ({ ...prev, open: false }))}
       />
-      {tourOpen && <TourOverlay isOpen={tourOpen} onClose={() => setTourOpen(false)} />}
+      <TourOverlay isOpen={tourOpen} onClose={() => setTourOpen(false)} />
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       {/* Render Preview Modal */}
@@ -1108,12 +1271,89 @@ export function App() {
         </div>
       </Modal>
 
-      <ToastStack />
+      {/* .blend Binary Audit Report Modal */}
+      <Modal
+        isOpen={Boolean(blendReportModal)}
+        onClose={() => setBlendReportModal(null)}
+        title={`Auditoria Binária .blend — ${blendReportModal?.fileName || ''}`}
+        maxWidth="max-w-xl"
+      >
+        {blendReportModal && (
+          <div className="space-y-3 text-xs text-[#E7ECF3]">
+            <div className="grid grid-cols-3 gap-2">
+              <div className="p-2 rounded-[6px] bg-[#0C0F14] border border-[#263140]">
+                <div className="text-[10px] text-[#8793A4]">Versão Blender</div>
+                <div className="font-mono font-semibold text-[#4EC9D3]">{blendReportModal.blenderVersion}</div>
+              </div>
+              <div className="p-2 rounded-[6px] bg-[#0C0F14] border border-[#263140]">
+                <div className="text-[10px] text-[#8793A4]">Compactação / Ponteiros</div>
+                <div className="font-mono font-semibold">
+                  {blendReportModal.compressed.toUpperCase()} • {blendReportModal.pointerSize * 8}-bit
+                </div>
+              </div>
+              <div className="p-2 rounded-[6px] bg-[#0C0F14] border border-[#263140]">
+                <div className="text-[10px] text-[#8793A4]">Tamanho Descompactado</div>
+                <div className="font-mono font-semibold">
+                  {(blendReportModal.decompressedBytes / 1024).toFixed(1)} KB
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-[11px]">
+              {[
+                ['Malhas (ME)', blendReportModal.meshes],
+                ['Objetos (OB)', blendReportModal.objects],
+                ['Armatures (AR)', blendReportModal.armatures],
+                ['Actions (AC)', blendReportModal.actions],
+                ['Materiais (MA)', blendReportModal.materials],
+                ['Shape Keys (KE)', blendReportModal.shapeKeys],
+                ['Câmeras (CA)', blendReportModal.cameras],
+                ['Luzes (LA)', blendReportModal.lights],
+                ['Imagens (IM)', blendReportModal.images],
+              ].map(([label, items]) => (
+                <div key={String(label)} className="p-2 rounded-[6px] bg-[#151D28] border border-[#263140]">
+                  <div className="flex items-center justify-between text-[#8793A4] text-[10px] mb-1">
+                    <span>{label}</span>
+                    <span className="font-mono text-[#4EC9D3]">{(items as string[]).length}</span>
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-[#E7ECF3]">
+                    {(items as string[]).slice(0, 3).join(', ') || '—'}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-[11px] text-[#8793A4]">
+              Blocos DNA verificados com cabeçalho ENDB válido. Para editar a malha na viewport WebGL, exporte do Blender em GLB ou use o script Blender 5.3+ integrado.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <Button size="sm" variant="primary" onClick={() => setBlendReportModal(null)}>
+                Fechar Auditoria
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Bottom Workspace Status Bar (Nexus3D — Cena) */}
+      <footer className="h-7 px-4 bg-[#10151E] border-t border-[#263140] flex items-center justify-between text-[10px] text-[#8793A4] shrink-0 z-20">
+        <div className="flex items-center gap-4 min-w-0">
+          <span className="font-medium text-[#E7ECF3] truncate">{activeTabLabel}</span>
+          <span className="truncate">Cena: {scene.name}</span>
+          <span className="font-mono">{Object.keys(scene.objects).length} objetos</span>
+          <span className="text-[#E7ECF3] truncate">
+            Seleção: {selectedObj ? selectedObj.name : 'Nenhuma'}
+          </span>
+          <span className="font-semibold text-[#4EC9D3] uppercase tracking-wide">{interactionMode}</span>
+        </div>
+        <div className="hidden md:flex items-center gap-3 text-[#5C6878] shrink-0">
+          <span>Ctrl+K Buscar</span>
+          <span>F2 Renomear</span>
+          <span>X Apagar</span>
+        </div>
+      </footer>
     </div>
   );
 }
 
 export default App;
-
-
-

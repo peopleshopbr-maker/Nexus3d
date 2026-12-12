@@ -11,10 +11,25 @@ import {
   Sparkles,
   Trash2,
   Wand2,
+  ShieldCheck,
+  CheckCircle2,
+  AlertTriangle,
+  Film,
 } from 'lucide-react';
+import * as THREE from 'three';
 import { useProjectStore, getActiveScene } from '../../store/projectStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import type { BoneNode, RigLimbId, SceneObject } from '../../store/types';
-import { DEFAULT_BONE_COLLECTIONS, type RigPreset, type RigifyAnimPreset } from './riggingEngine';
+import { buildBufferGeometryFromSpec } from '../../lib/threeMeshBuilder';
+import { buildSkinWeights, DEFAULT_BONE_COLLECTIONS, type RigPreset, type RigifyAnimPreset } from './riggingEngine';
+import { ALL_BONES, createNeutralPose } from '../../data/studioPresets';
+import { inferSkeletonBoneName } from '../../three/characterPreprocessor';
+import {
+  runRigDeformationSuite,
+  type DeformationRigTarget,
+  type DeformationTestResult,
+} from '../../engine/deformationSuite';
+import type { BoneName } from '../../types/studio';
 import { Viewport3D } from '../viewport/Viewport3D';
 import { AnimationTimelineDock } from './AnimationTimelineDock';
 import { Button, Card, ErrorBoundary, Slider, Toggle } from '../../components/ui';
@@ -97,6 +112,8 @@ export const RiggingSpace: React.FC = () => {
   const [mirrorX, setMirrorX] = useState(true);
   const [activeLimb, setActiveLimb] = useState<RigLimbId>('armR');
   const [ikOffset, setIkOffset] = useState<[number, number, number]>([0, 0.25, 0.15]);
+  const [deformReport, setDeformReport] = useState<DeformationTestResult[] | null>(null);
+  const updateLayout = useSettingsStore(s => s.updateLayout);
 
   const meshObjects = useMemo(
     () => Object.values(scene.objects).filter((o): o is SceneObject => o.type === 'MESH'),
@@ -133,7 +150,107 @@ export const RiggingSpace: React.FC = () => {
     }
     selectObject(activeObj.id, false);
     createRigForObject(activeObj.id, preset);
+    setDeformReport(null);
     pushToast('success', 'Rig criado', `Esqueleto ${preset} gerado para ${activeObj.name}.`);
+  };
+
+  const runDeformationValidation = () => {
+    if (!activeObj || !rig || bones.length === 0) {
+      pushToast('warn', 'Sem Armature', 'Crie ou selecione uma malha com esqueleto primeiro.');
+      return;
+    }
+    const geo = buildBufferGeometryFromSpec(activeObj);
+    try {
+      const root = new THREE.Group();
+      const threeBones = new Map<string, THREE.Bone>();
+      const boneRecord = {} as Record<BoneName, THREE.Bone>;
+
+      for (const b of bones) {
+        const tb = new THREE.Bone();
+        tb.name = b.name;
+        threeBones.set(b.id, tb);
+      }
+      for (const b of bones) {
+        const tb = threeBones.get(b.id)!;
+        const parentNode = b.parentBoneId ? bones.find(p => p.id === b.parentBoneId) : undefined;
+        const parentTb = b.parentBoneId ? threeBones.get(b.parentBoneId) : undefined;
+        if (parentTb && parentNode) {
+          tb.position.set(
+            b.restPos[0] - parentNode.restPos[0],
+            b.restPos[1] - parentNode.restPos[1],
+            b.restPos[2] - parentNode.restPos[2],
+          );
+          parentTb.add(tb);
+        } else {
+          tb.position.set(b.restPos[0], b.restPos[1], b.restPos[2]);
+          root.add(tb);
+        }
+        const canonical = inferSkeletonBoneName(b.name, b.restPos[0]);
+        if (canonical && !boneRecord[canonical]) {
+          boneRecord[canonical] = tb;
+        }
+      }
+
+      const fallbackRoot = boneRecord.Hips || threeBones.get(bones[0].id)!;
+      const defaultX: Partial<Record<BoneName, number>> = {
+        LeftShoulder: -0.1, LeftUpperArm: -0.22, LeftForearm: -0.42, LeftHand: -0.6,
+        RightShoulder: 0.1, RightUpperArm: 0.22, RightForearm: 0.42, RightHand: 0.6,
+        LeftThigh: -0.1, LeftShin: -0.1, LeftFoot: -0.1,
+        RightThigh: 0.1, RightShin: 0.1, RightFoot: 0.1,
+      };
+      for (const canonical of ALL_BONES) {
+        if (!boneRecord[canonical]) {
+          const syn = new THREE.Bone();
+          syn.name = canonical;
+          syn.position.set(defaultX[canonical] ?? 0, canonical === 'Hips' ? 0.9 : 0.1, 0);
+          if (canonical === 'Hips') {
+            root.add(syn);
+          } else {
+            fallbackRoot.add(syn);
+          }
+          boneRecord[canonical] = syn;
+        }
+      }
+
+      const posAttr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+      const restPos = posAttr ? new Float32Array(posAttr.array as Float32Array) : new Float32Array(0);
+      const skinCache = buildSkinWeights(
+        restPos,
+        bones,
+        activeObj.geometry?.skinIndices,
+        activeObj.geometry?.skinWeights,
+      );
+      if (posAttr && posAttr.count > 0) {
+        geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinCache.boneIndices, skinCache.stride));
+        geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinCache.boneWeights, skinCache.stride));
+      }
+
+      const skeletonBones = bones.map(b => threeBones.get(b.id)!);
+      const skeleton = new THREE.Skeleton(skeletonBones);
+      const sm = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial());
+      sm.add(root);
+      sm.bind(skeleton);
+
+      const target: DeformationRigTarget = {
+        root,
+        bones: boneRecord,
+        skeleton,
+        hipsRestY: boneRecord.Hips.position.y,
+      };
+      const results = runRigDeformationSuite(target, createNeutralPose());
+      setDeformReport(results);
+      const passedCount = results.filter(r => r.passed).length;
+      pushToast(
+        passedCount === results.length ? 'success' : 'warn',
+        `Validação AL3D (${passedCount}/${results.length})`,
+        passedCount === results.length
+          ? 'Skinning, simetria e amplitudes anatômicas aprovados.'
+          : 'Algumas verificações reportaram avisos no rig.',
+      );
+      (sm.material as THREE.Material).dispose();
+    } finally {
+      geo.dispose();
+    }
   };
 
   return (
@@ -394,6 +511,54 @@ export const RiggingSpace: React.FC = () => {
           <Flame className="w-3.5 h-3.5" />
           <span>{weightPaintMode ? 'Desativar Weight Paint' : 'Weight Paint (Mapa de Calor)'}</span>
         </Button>
+
+        {/* AL3D 12-Stage Rig Deformation Validator + LabActions Handoff */}
+        <Card sunken className="p-2.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] uppercase tracking-wider text-[#8A8A8A] flex items-center gap-1">
+              <ShieldCheck className="w-3 h-3 text-[#4169E1]" /> Validador AL3D (12 Etapas)
+            </span>
+            {deformReport && (
+              <span className="font-mono text-[10px] text-[#93C5FD]">
+                {deformReport.filter(r => r.passed).length}/{deformReport.length}
+              </span>
+            )}
+          </div>
+          <Button
+            size="xs"
+            variant="secondary"
+            className="w-full"
+            disabled={!rig || bones.length === 0}
+            onClick={runDeformationValidation}
+          >
+            <ShieldCheck className="w-3 h-3 text-[#4169E1]" /> Executar Suite de Deformação
+          </Button>
+          {deformReport && (
+            <div className="max-h-36 overflow-y-auto space-y-1 pt-1 border-t border-[#414141]/35">
+              {deformReport.map(item => (
+                <div key={item.testId} className="flex items-start gap-1.5 text-[10px]">
+                  {item.passed ? (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-[#E2E8F0] truncate">{item.label}</div>
+                    {item.warning && <div className="text-amber-300 text-[9px]">{item.warning}</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <Button
+            size="xs"
+            variant="accent"
+            className="w-full"
+            onClick={() => updateLayout({ activeSpace: 'labactions' })}
+          >
+            <Film className="w-3 h-3" /> Abrir LabActions Studio
+          </Button>
+        </Card>
       </aside>
 
       {/* Center: Interactive 3D Viewport + Timeline */}

@@ -1,48 +1,94 @@
-# Mixar Web — Estúdio 3D com IA no Navegador & Nexus3D Blender 5.3 Overlay
+# LabActions 3D Animation Studio
 
-**Mixar Web** é um estúdio completo de criação de conteúdo 3D com IA no navegador, inspirado no workflow do Blender 5.3 e equipado com a agente **Mixie**, além de manter o pacote nativo **Nexus3D** para compilação e overlay em Blender 5.3.
+Estúdio web de animação 3D e preparação de personagens (React 19, TypeScript strict, Three.js WebGL e Vite 8) com pipeline determinístico em quatro etapas, editor NLA / Graph Editor / Keyframes, validação automática de deformação em 12 estágios e exportação multi-formato para motores e DCCs.
 
-## Módulos Implementados
+---
 
-1. **Cena & Viewport 3D Desobstruída (`/src/modules/viewport`)**
-   - Seleção, gizmos (`G`/`R`/`S`), Modo Objeto / Edição de Vértices (`Tab`), primitivas, luzes, câmeras, modificadores não-destrutivos (`Subdivision`, `Bevel`, `Mirror`, `Array`, `Solidify`), snapping e cursor 3D (`Shift+C`).
-   - Outliner hierárquico com arrastar/soltar para parentesco, visibilidade, cadeado e busca.
-   - Exportação `.glb` binária e `.mixar.json` com persistência automática em IndexedDB (`idb-keyval`).
+## Fluxo Principal (4 Etapas)
 
-2. **Agente IA Mixie & Provedores Plugáveis (`/src/modules/agent`, `/src/modules/llm`)**
-   - **Gemini no Servidor (`/api/llm/*`)** via `process.env.GEMINI_API_KEY` (modelos configuráveis: `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite-image`, `gemini-embedding-2`).
-   - Suporte BYOK no navegador para **OpenAI**, **Anthropic**, **OpenRouter** e **Ollama / LM Studio** (chaves externas protegidas via Web Crypto AES-GCM).
-   - Ciclo agêntico com fila FIFO, pílulas `PLANNING` → `RUNNING` → `DONE`, `inspect_view`, `ask_user`, undo único por turno, modo Sandbox e Scene-build Lane.
+1. **Etapa 01 — Modelo:** Importação local de `.glb`, `.gltf`, `.fbx`, `.obj`, auditoria binária de `.blend` (Blender 2.x–5.3+ Formato 17 + Zstandard), iluminação IBL `.hdr` e restauração de projetos `.alex3d.zip`/`.json`. Modelos pré-rigados seguem pelo caminho rápido direto para a viewport (`1.78m` normalizado); modelos sem esqueleto utilizam o wizard **Dots → Skeleton → Bound**.
+2. **Etapa 02 — Ação:** Aplicação de clipes e poses da biblioteca, importação estrita de arquivos `.bvh` ou geração procedural/neural de movimento via serviço local **MotionGen** com retargeting condicional para UE5, Mixamo, Unity, Blender, ActionForge ou Custom.
+3. **Etapa 03 — Ajuste (Opcional):** Edição em tempo real de sliders *Adjust*, física secundária de braços (`armPhysicsSolver`), solver Two-Bone IK, espelhamento bilateral e execução da suíte headless de 12 testes de deformação vinculada à revisão monotônica da cena.
+4. **Etapa 04 — Exportar:** Exportação validada sem mutação da cena ativa (`GLB`, `GLTF + BIN ZIP`, `FBX JSON`, `STUDIO ZIP` e pacotes para **Blender 5.3+** / Unreal / Unity), com verificação pós-exportação da integridade binária do GLB e relatório técnico detalhado.
 
-3. **Pintura PBR em Camadas & Texture Sets (`/src/modules/paint`)**
-   - Pintura direta raycast-to-UV sobre a malha 3D (pincel, borracha, balde, conta-gotas, estabilizador, simetria U, máscara por camada).
-   - Camadas sólidas, procedurais (ruído, metal riscado, ferrugem, madeira, tijolo, tecido, mármore) e geradas por IA.
-   - **Bake PBR** 1K / 2K / 4K (Albedo, Roughness, Metalness, Normal Sobel, AO, Height), exportação em `.zip` e `.glb` com texturas.
+---
 
-4. **Geração 3D & Fila Global de Jobs (`/src/modules/generation`)**
-   - Provedor embutido **Gemini Relief (2.5D)** e conector **Endpoint HTTP Customizado (BYO)** para servidores externos (Hunyuan3D / Tripo / Meshy).
-   - Ferramentas de **Retopologia (decimação JS)**, **Auto-UV**, **Segmentação (beta)** e **Presets de Animação (beta)** com fila de jobs cancelável.
+## Capturas de Tela
 
-5. **Moodboard Infinito & Grafo de Nós (`/src/modules/moodboard`)**
-   - Canvas infinito com pan/zoom, minimapa, drag-and-drop de imagens/vídeos, templates e conexão por arestas SVG (`Texto → Imagem → 3D` + `Executar Grafo` + `Gerar cena a partir do board`).
+| Setup & Viewport | Animate & Timeline Strips |
+|---|---|
+| ![Workspace Setup](tests/visual-baseline/snapshots/01-workspace-setup.png) | ![Workspace Animate](tests/visual-baseline/snapshots/02-workspace-animate.png) |
 
-6. **Editor de UV & Texel Density (`/src/modules/uv-editor`)**
-   - Projeções `Box`, `Smart Angle`, `Planar`, `Cilíndrica` e `Esférica`, empacotamento automático de ilhas, checker de distorção, equalização de Texel Density e pincel UV Sculpt (`Relax` / `Pinch`).
+| Personagem na Viewport | NLA Strips |
+|---|---|
+| ![Viewport com Personagem](tests/visual-baseline/snapshots/10-viewport-with-character.png) | ![Timeline Strips](tests/visual-baseline/snapshots/18-timeline-strips.png) |
 
-7. **Câmera / Director Mode (`/src/modules/director`)**
-   - Planos múltiplos com lentes em milímetros (`14 / 24 / 35 / 50 / 85 / 135 mm`), guias de proporção (`16:9`, `9:16`, `1:1`, `2.39:1`), Beat Strip esparso, controle de velocidade `2^(-speed)`, DOF, captura de movimento livre e exportação em **WebM**, **PNG** e **JSON**.
+| Graph Editor (F-Curves) | Keyframes (Dope Sheet) |
+|---|---|
+| ![Timeline Graph](tests/visual-baseline/snapshots/19-timeline-graph.png) | ![Timeline Keys](tests/visual-baseline/snapshots/20-timeline-keys.png) |
 
-8. **Biblioteca de Assets (Busca Neural) & Web Publish (`/src/modules/assets`, `/src/modules/publish`)**
-   - Armazenamento em IndexedDB, importação `.glb` e imagens, busca vetorial por similaridade de cosseno (`gemini-embedding-2`) e exportação **Publicar Web** em `.html` standalone com `.glb` embutido em base64.
+---
 
-## Limitações Honestas no Navegador
-- Sem servidor de GPU 3D dedicado conectado, o provedor embutido `Gemini Relief` gera uma **aproximação 2.5D** por relevo/profundidade a partir da imagem gerada. Para malhas 3D completas de alta densidade, conecte um endpoint compatível nas configurações de Geração 3D.
+## Requisitos e Execução Local
 
-## Atalhos Principais
-- `G` / `R` / `S`: Mover / Rotacionar / Escalar
-- `Tab`: Alternar Modo Objeto / Modo Edição
-- `Q`: Menu Pizza (Pie Menu Blender 5.3)
-- `Ctrl+K`: Paleta de Comandos
-- `Ctrl+,`: Preferências de Interface Blender 5.3
-- `Ctrl+Z` / `Ctrl+Shift+Z`: Desfazer / Refazer
-- `F`: Focar objeto | `/`: Isolar seleção | `1` / `3` / `7`: Vistas ortogonais
+**Pré-requisitos:** Node.js 20+ e npm (dependências travadas em `package-lock.json`).
+
+1. Instalar dependências exatamente como no lockfile:
+   ```bash
+   npm ci
+   ```
+2. Iniciar o servidor de desenvolvimento (porta `3000`):
+   ```bash
+   npm run dev
+   ```
+
+### Scripts Disponíveis
+
+- `npm run dev` — Servidor Vite em `http://localhost:3000`
+- `npm run build` — Build de produção em `dist/`
+- `npm run lint` — Verificação de tipos TypeScript (`tsc --noEmit`)
+- `npm test` — Suíte automatizada de testes (`tsx scripts/runTests.ts`)
+- `npm run visual:verify` — Captura e comparação de snapshots visuais contra `tests/visual-baseline/snapshots/` (requer Chromium/Playwright)
+
+---
+
+## Servidor MotionGen (Opcional)
+
+A aplicação opera 100% no navegador sem dependências externas obrigatórias. Para habilitar a geração de movimento com IA (`MotionGenModal`), inicie o servidor local de síntese BVH na porta `8000` ou configure `VITE_MOTION_GEN_URL` no `.env.local` (veja `.env.example`):
+
+```env
+VITE_MOTION_GEN_URL="http://localhost:8000"
+```
+
+---
+
+## MoGraph: Cloner + Effectors
+
+Painel **MoGraph · Cloner + Effectors** (topo do painel de Propriedades).
+
+* **Cloner**: selecione uma malha e clique em *Cloner de “…”*. Modos Linear, Grade (3D) e Radial.
+  Os clones são um `InstancedMesh`: a malha original nunca é alterada.
+* **Pilha de Effectors** (Aleatório, Simples, Degrau, Onda): ligar/desligar, reordenar e remover a qualquer
+  momento, com *falloff* linear/esférico e mistura de cor. O resultado é sempre função de parâmetros + tempo.
+* **Keyframe por parâmetro**: o losango ao lado de cada valor cria/remove uma key no quadro atual
+  (◇ sem animação · ◆ key neste quadro · tracejado = animado). Botão direito limpa a animação.
+  Editar um parâmetro já animado grava a key no quadro atual. Os grupos Posição/Rotação/Escala da
+  transformação também têm o botão de key.
+* **Blender 5.3+**: *Blender 5.3+* exporta `kinetika-mograph-blender.zip` (JSON + malhas `.glb` + script).
+  No Blender: Scripting → abrir `kinetika_to_blender.py` → Run. Cada Cloner vira um modificador
+  Geometry Nodes com todos os parâmetros e keyframes. O script recusa versões < 5.3, e o inspetor de `.blend`
+  avisa quando o arquivo foi salvo numa versão anterior.
+
+Testes do núcleo: `npm run test:mograph`.
+
+Limitações: o script do Blender foi escrito contra a API de Geometry Nodes, mas **não foi executado em um
+Blender real** (somente validado com um stub de `bpy`); o Random do Blender não reproduz os mesmos valores do
+viewport; cores de efetor não são exportadas.
+
+---
+
+## Documentação da Arquitetura
+
+- [Fluxograma da Lógica do Sistema](docs/FLUXOGRAMA_LOGICA_SISTEMA.md)
+- [Regras Oficiais do Stepper](docs/STEPPER_RULES.md)
+- [Pendências Registradas](docs/PENDING_FIXES.md)

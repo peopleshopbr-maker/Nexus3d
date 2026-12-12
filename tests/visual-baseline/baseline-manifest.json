@@ -1,0 +1,36 @@
+{
+  "generatedAt": "2026-12-05T19:34:52.992Z",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "renderer": "chromium-swiftshader",
+  "tolerances": {
+    "uiMaxDiffRatio": 0.002,
+    "fullMaxDiffRatio": 0.015
+  },
+  "captures": [
+    "01-workspace-setup.png",
+    "02-workspace-animate.png",
+    "03-workspace-browse.png",
+    "04-workspace-scene.png",
+    "05-modal-preferences.png",
+    "06-modal-materials.png",
+    "07-modal-new-animation.png",
+    "08-modal-shortcuts.png",
+    "09-overlay-scene-map.png",
+    "10-viewport-with-character.png",
+    "11-viewport-without-character.png",
+    "12-theme-dark.png",
+    "13-theme-navy.png",
+    "14-theme-midnight.png",
+    "15-theme-ocean.png",
+    "16-theme-forest.png",
+    "17-theme-purple.png",
+    "18-timeline-strips.png",
+    "19-timeline-graph.png",
+    "20-timeline-keys.png",
+    "21-left-outliner.png",
+    "22-right-library.png"
+  ]
+}

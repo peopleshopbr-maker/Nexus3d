@@ -4,6 +4,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
+  getCustomHdrEnvironmentBuffer,
+  loadHdrEnvironmentTexture,
+  subscribeCustomHdrEnvironment,
+} from '../../three/al3dExternalAdapter';
+import {
   MousePointer,
   Crosshair,
   Move,
@@ -764,6 +769,28 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
     roomEnv.dispose();
     pmrem.dispose();
 
+    let activeCustomHdr: { dispose: () => void } | null = null;
+    let hdrCancelled = false;
+    const applyCustomHdr = () => {
+      const pending = getCustomHdrEnvironmentBuffer();
+      if (!pending) return;
+      void loadHdrEnvironmentTexture(renderer, pending.buffer)
+        .then(loaded => {
+          if (hdrCancelled) {
+            loaded.dispose();
+            return;
+          }
+          if (activeCustomHdr) activeCustomHdr.dispose();
+          activeCustomHdr = loaded;
+          threeScene.environment = loaded.texture;
+        })
+        .catch(() => {
+          /* ignore invalid hdr reload */
+        });
+    };
+    applyCustomHdr();
+    const unsubHdr = subscribeCustomHdrEnvironment(applyCustomHdr);
+
     const hemi = new THREE.HemisphereLight(0xdce8ff, 0x1b1b1d, 0.65);
     threeScene.add(hemi);
     const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
@@ -1091,6 +1118,12 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
         motionTrailRef.current.geometry.dispose();
         (motionTrailRef.current.material as THREE.Material).dispose();
         motionTrailRef.current = null;
+      }
+      hdrCancelled = true;
+      unsubHdr();
+      if (activeCustomHdr) {
+        activeCustomHdr.dispose();
+        activeCustomHdr = null;
       }
       envRT.dispose();
       renderer.dispose();

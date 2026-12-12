@@ -9,6 +9,8 @@ const SPACE_CONTEXT_LABELS: Record<SpaceTab, string> = {
   pintura: '5. Pintura (Texture Paint PBR, Máscaras Procedurais e Camadas)',
   rigging: '6. Rigging (Bone Collections Blender 5.3+, Auto-Rig Guias, IK/FK Switch, 2D Picker e Weight Paint)',
   camera: '7. Câmera & Animação (Timeline Multitrack, Action Slots, Foot Lock, Luz HDRI e Exportação Blender 5.3+)',
+  theatre: '7. Animação — Motion Studio Theatre-like (Project/Sheet, Keyframes Bézier, Dope Sheet, Graph Editor e Exportação JSON)',
+  labactions: 'LabActions Studio (Motion Graphics, NLA Strips, Rigging Avançado e Pacotes AL3D)',
   codebase: 'Codebase (Inspeção de Cena JSON & Receitas)',
 };
 

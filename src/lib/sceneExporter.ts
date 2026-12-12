@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import JSZip from 'jszip';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
@@ -452,4 +453,74 @@ export function exportSceneToBlender53Python(scene: Scene): string {
   const filename = `${safeName}_blender53.py`;
   triggerDownload(new Blob([script], { type: 'text/x-python' }), filename);
   return filename;
+}
+
+export async function exportSceneToLabActionsZip(scene: Scene): Promise<string> {
+  const group = buildExportGroupFromScene(scene);
+  const exporter = new GLTFExporter();
+  const safeName = scene.name.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'cena_nexus3d';
+
+  try {
+    const [glbBuffer, gltfJson] = await Promise.all([
+      new Promise<ArrayBuffer>((resolve, reject) => {
+        exporter.parse(
+          group,
+          res => {
+            if (res instanceof ArrayBuffer) resolve(res);
+            else reject(new Error('GLB export expected binary ArrayBuffer'));
+          },
+          err => reject(err instanceof Error ? err : new Error(String(err))),
+          { binary: true }
+        );
+      }),
+      new Promise<Record<string, unknown>>((resolve, reject) => {
+        exporter.parse(
+          group,
+          res => {
+            if (res instanceof ArrayBuffer) {
+              reject(new Error('GLTF export expected JSON object'));
+            } else {
+              resolve(res as Record<string, unknown>);
+            }
+          },
+          err => reject(err instanceof Error ? err : new Error(String(err))),
+          { binary: false }
+        );
+      }),
+    ]);
+
+    const zip = new JSZip();
+    zip.file('modelo.glb', glbBuffer);
+    zip.file('scene.gltf', JSON.stringify(gltfJson, null, 2));
+    zip.file('blender_5_3_plus/import_nexus_blender53.py', buildBlender53PythonScript(scene));
+    zip.file(
+      'manifest.json',
+      JSON.stringify(
+        {
+          generator: 'Nexus3D Studio + LabActions / AL3D Engine',
+          blenderCompatibility: '5.3+',
+          exportedAt: new Date().toISOString(),
+          sceneName: scene.name,
+          fps: scene.animation?.fps ?? scene.render.fps ?? 24,
+          collections: scene.collections,
+          objectsCount: Object.keys(scene.objects).length,
+          materialsCount: Object.keys(scene.materials).length,
+          keyframesCount: scene.animation?.keyframes?.length ?? 0,
+        },
+        null,
+        2
+      )
+    );
+
+    const zipBlob = await zip.generateAsync({
+      type: 'blob',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+    const filename = `${safeName}_labactions_studio.zip`;
+    triggerDownload(zipBlob, filename);
+    return filename;
+  } finally {
+    disposeGroup(group);
+  }
 }

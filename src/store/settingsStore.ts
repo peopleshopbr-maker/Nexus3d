@@ -52,8 +52,7 @@ const DEFAULT_LLM_SETTINGS: LLMSettings = {
   providers: {
     gemini: {
       id: 'gemini',
-      label: 'Gemini (Grátis - AI Studio / Servidor)',
-      apiKey: '',
+      label: 'Gemini (Servidor AI Studio)',
       endpointUrl: '/api/llm/chat',
       selectedModel: 'gemini-4-hydrogen',
       availableModels: ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
@@ -79,8 +78,8 @@ const DEFAULT_LLM_SETTINGS: LLMSettings = {
       label: 'OpenRouter (BYOK)',
       endpointUrl: 'https://openrouter.ai/api/v1/chat/completions',
       apiKey: '',
-      selectedModel: 'google/gemini-2.0-flash-exp:free',
-      availableModels: ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-3.3-70b-instruct:free', 'qwen/qwen-2.5-72b-instruct:free', 'deepseek/deepseek-chat-v3-0324:free'],
+      selectedModel: 'google/gemini-2.5-flash',
+      availableModels: ['google/gemini-2.5-flash', 'anthropic/claude-3.5-sonnet', 'openai/gpt-4o-mini'],
     },
     local: {
       id: 'local',
@@ -274,4 +273,3 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     });
   },
 }));
-
