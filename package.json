@@ -17,7 +17,8 @@
     "test:rig": "tsx tests/characterRigPipeline.test.ts",
     "visual:baseline": "tsx scripts/visualBaseline.ts verify-repeatability",
     "visual:verify": "tsx scripts/visualBaseline.ts capture /tmp/visual-baseline-check && tsx scripts/visualBaseline.ts compare tests/visual-baseline/snapshots /tmp/visual-baseline-check /tmp/visual-baseline-diff",
-    "verify": "powershell -ExecutionPolicy Bypass -File ./scripts/verify-engineering.ps1"
+    "verify": "powershell -ExecutionPolicy Bypass -File ./scripts/verify-engineering.ps1",
+    "deploy": "npm run build && wrangler pages deploy dist --project-name=alexdesign-design2027"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
