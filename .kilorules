@@ -1,0 +1,1 @@
+- This workspace runs on Windows PowerShell 5.1. NEVER chain commands with && or ||. Use ; or run single commands directly from the project root (C:\Users\studio alex\OneDrive\Documentos\NEXUS3D\Nexus3d).
