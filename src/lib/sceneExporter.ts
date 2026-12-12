@@ -156,78 +156,34 @@ export function buildBlender53PythonScript(scene: Scene): string {
       strength: scene.world.strength ?? 1.0,
     },
     cameraDof: activeShot?.dof || { enabled: false, aperture: 2.8, focusDistance: 6.5 },
-    materials: Object.values(scene.materials).map(m => ({
-      id: m.id,
-      name: m.name,
-      baseColor: hexToRgba01(m.pbr.baseColor, m.pbr.opacity ?? 1),
-      metallic: m.pbr.metalness ?? 0.4,
-      roughness: m.pbr.roughness ?? 0.35,
-      emissive: hexToRgba01(m.pbr.emissive || '#000000', 1),
-      emissiveStrength: m.pbr.emissiveIntensity ?? 0,
-      alpha: m.pbr.opacity ?? 1,
-    })),
-    objects: Object.values(scene.objects).map(obj => {
-      let verts: number[] = [];
-      let indices: number[] | undefined;
-      let uvs: number[] = [];
-      if (obj.type === 'MESH') {
-        const geo = buildBufferGeometryFromSpec(obj);
-        const posAttr = geo.getAttribute('position');
-        const uvAttr = geo.getAttribute('uv');
-        const idxAttr = geo.getIndex();
-        verts = posAttr ? Array.from(posAttr.array as Float32Array) : [];
-        uvs = uvAttr ? Array.from(uvAttr.array as Float32Array) : [];
-        indices = idxAttr ? Array.from(idxAttr.array as Uint16Array | Uint32Array) : undefined;
-        geo.dispose();
-      }
-      return {
+    // materiais/objetos/keyframes/rig são lidos do GLB — aqui apenas metadados complementares
+    objects: Object.values(scene.objects)
+      .filter(o => o.type === 'CAMERA' || o.type === 'LIGHT')
+      .map(obj => ({
         id: obj.id,
         name: obj.name,
         type: obj.type,
-        parentId: obj.parentId,
         collection: obj.collection,
         pos: obj.transform.pos,
         rot: obj.transform.rot,
         scale: obj.transform.scale,
-        materialId: obj.materialId || null,
-        materialSlots: obj.materialSlots && obj.materialSlots.length > 0
-          ? obj.materialSlots
-          : (obj.materialId ? [obj.materialId] : []),
-        materialGroups: obj.geometry?.materialGroups || [],
-        verts,
-        indices: indices || null,
-        uvs,
-        uvSets: obj.uvSets || ['UVMap'],
         light: obj.light || null,
         camera: obj.camera || null,
-        rig: obj.rig
-          ? {
-              preset: obj.rig.preset || 'guides',
-              boneCollections: obj.rig.boneCollections || [],
-              bones: obj.rig.bones.map(b => ({
-                id: b.id,
-                name: b.name,
-                parentBoneId: b.parentBoneId,
-                restPos: b.restPos,
-                length: b.length,
-                collection: b.collection || 'col_def',
-              })),
-            }
-          : null,
-      };
-    }),
+      })),
     keyframes: scene.animation?.keyframes || [],
   };
 
   const jsonEmbedded = JSON.stringify(payload);
 
   return `"""
-Nexus3D -> Blender 5.3+ Scene Package
+Nexus3D -> Blender 5.3+ Scene Package (Hybrid: GLB + Python overlay)
 Compatible with Blender 5.3+ Action Slots, Bone Collections, Principled BSDF, World HDRI & Camera DOF.
 Run inside Blender Scripting Workspace (Alt+P) or: blender --python this_file.py
+Assumes 'modelo.glb' is in the same directory as this script.
 """
 import json
 import bpy
+import os
 
 SCENE_DATA = json.loads(${JSON.stringify(jsonEmbedded)})
 
@@ -250,212 +206,103 @@ def setup_world():
         return
     world = bpy.context.scene.world or bpy.data.worlds.new("Nexus3D_World")
     bpy.context.scene.world = world
-    world.use_nodes = True
-    bg = next((n for n in world.node_tree.nodes if n.type == 'BACKGROUND'), None)
-    if bg:
-        bg.inputs["Color"].default_value = hex_col(w["color"])
-        bg.inputs["Strength"].default_value = float(w.get("strength", 1.0))
+    # Blender 5.3+: use_nodes é default, não setar use_nodes = True (deprecated in 6.0)
+    if hasattr(world, 'use_nodes') and bpy.app.version < (5, 3, 0):
+        world.use_nodes = True
+    if world.node_tree:
+        bg = next((n for n in world.node_tree.nodes if n.type == 'BACKGROUND'), None)
+        if bg:
+            bg.inputs["Color"].default_value = hex_col(w["color"])
+            bg.inputs["Strength"].default_value = float(w.get("strength", 1.0))
+        # HDRI: se houver arquivo, criar Environment Texture -> Mapping -> Background
+        hdri_name = w.get("hdri")
+        if hdri_name and hdri_name != "studio":
+            # Espera arquivo .hdr/.exr ao lado do script (pacote exportado)
+            hdri_path = os.path.join(os.path.dirname(__file__), hdri_name)
+            if os.path.exists(hdri_path):
+                # Limpa nós existentes
+                world.node_tree.nodes.clear()
+                env_tex = world.node_tree.nodes.new('ShaderNodeTexEnvironment')
+                env_tex.image = bpy.data.images.load(hdri_path)
+                mapping = world.node_tree.nodes.new('ShaderNodeMapping')
+                bg = world.node_tree.nodes.new('ShaderNodeBackground')
+                out = world.node_tree.nodes.new('ShaderNodeOutputWorld')
+                # Layout
+                env_tex.location = (-400, 0)
+                mapping.location = (-200, 0)
+                bg.location = (0, 0)
+                out.location = (200, 0)
+                # Links
+                links = world.node_tree.links
+                links.new(env_tex.outputs[0], mapping.inputs[0])
+                links.new(mapping.outputs[0], env_tex.inputs[0])
+                links.new(env_tex.outputs[0], bg.inputs['Color'])
+                links.new(bg.outputs[0], out.inputs['Surface'])
+                # Strength
+                bg.inputs['Strength'].default_value = float(w.get("strength", 1.0))
 
-def build_materials():
-    mat_map = {}
-    for m in SCENE_DATA["materials"]:
-        mat = bpy.data.materials.new(name=m["name"])
-        mat.use_nodes = True
-        nodes = mat.node_tree.nodes
-        bsdf = next((n for n in nodes if n.type == 'BSDF_PRINCIPLED'), None)
-        if bsdf:
-            bsdf.inputs["Base Color"].default_value = hex_col(m["baseColor"])
-            bsdf.inputs["Metallic"].default_value = float(m["metallic"])
-            bsdf.inputs["Roughness"].default_value = float(m["roughness"])
-            if "Emission Color" in bsdf.inputs:
-                bsdf.inputs["Emission Color"].default_value = hex_col(m["emissive"])
-            if "Emission Strength" in bsdf.inputs:
-                bsdf.inputs["Emission Strength"].default_value = float(m["emissiveStrength"])
-            if "Alpha" in bsdf.inputs:
-                bsdf.inputs["Alpha"].default_value = float(m["alpha"])
-        mat_map[m["id"]] = mat
-    return mat_map
+def setup_cameras_and_dof():
+    dof_cfg = SCENE_DATA.get("cameraDof") or {}
+    for o in SCENE_DATA.get("objects", []):
+        if o["type"] != "CAMERA":
+            continue
+        obj = bpy.data.objects.get(o["name"])
+        if not obj or obj.type != 'CAMERA':
+            continue
+        cam_data = obj.data
+        if o.get("camera"):
+            cam_data.lens = float(o["camera"].get("focalLengthMm", 50.0))
+            cam_data.sensor_width = float(o["camera"].get("sensorWidth", 36.0))
+            cam_data.clip_start = float(o["camera"].get("clipStart", 0.1))
+            cam_data.clip_end = float(o["camera"].get("clipEnd", 1000.0))
+        if dof_cfg.get("enabled"):
+            cam_data.dof.use_dof = True
+            cam_data.dof.aperture_fstop = float(dof_cfg.get("aperture", 2.8))
+            cam_data.dof.focus_distance = float(dof_cfg.get("focusDistance", 6.5))
 
-def build_armature(o, mesh_obj, col):
-    rig = o.get("rig")
-    if not rig or not rig.get("bones"):
-        return None
-    arm_data = bpy.data.armatures.new(o["name"] + "_Armature")
-    arm_obj = bpy.data.objects.new(o["name"] + "_Rig", arm_data)
-    arm_obj.location = mesh_obj.location
-    col.objects.link(arm_obj)
-
-    # Blender 5.3+ Bone Collections API
-    bcol_map = {}
-    for bc in rig.get("boneCollections", []):
-        bcol = arm_data.collections.new(bc["name"])
-        bcol.is_visible = bool(bc.get("visible", True))
-        bcol_map[bc["id"]] = bcol
-
-    bpy.context.view_layer.objects.active = arm_obj
-    bpy.ops.object.mode_set(mode='EDIT')
-    ebones = arm_data.edit_bones
-    bone_by_id = {}
-    bones_list = rig["bones"]
-    children_lookup = {}
-    for b in bones_list:
-        if b.get("parentBoneId"):
-            children_lookup.setdefault(b["parentBoneId"], []).append(b)
-
-    for b in bones_list:
-        eb = ebones.new(b["name"])
-        head = to_blender_vec(b["restPos"])
-        kids = children_lookup.get(b["id"], [])
-        if kids:
-            tail = to_blender_vec(kids[0]["restPos"])
-            if sum((tail[i] - head[i]) ** 2 for i in range(3)) < 1e-5:
-                tail = (head[0], head[1], head[2] + max(0.08, float(b.get("length", 0.15))))
-        else:
-            tail = (head[0], head[1], head[2] + max(0.08, float(b.get("length", 0.15))))
-        eb.head = head
-        eb.tail = tail
-        bone_by_id[b["id"]] = eb
-
-    for b in bones_list:
-        pid = b.get("parentBoneId")
-        if pid and pid in bone_by_id:
-            bone_by_id[b["id"]].parent = bone_by_id[pid]
-
-    bpy.ops.object.mode_set(mode='OBJECT')
-
-    for b in bones_list:
-        cid = b.get("collection")
-        if cid and cid in bcol_map and b["name"] in arm_data.bones:
-            bcol_map[cid].assign(arm_data.bones[b["name"]])
-
-    mod = mesh_obj.modifiers.new(name="Armature", type='ARMATURE')
-    mod.object = arm_obj
-    mesh_obj.parent = arm_obj
-    return arm_obj
-
-def run_import():
-    bpy.context.scene.render.fps = int(SCENE_DATA.get("fps", 24))
-    setup_world()
+def setup_collections():
     for cname in SCENE_DATA.get("collections", []):
         get_or_create_collection(cname)
-    mat_map = build_materials()
-    obj_map = {}
-    arm_map = {}
-    dof_cfg = SCENE_DATA.get("cameraDof") or {}
+    # Move imported objects to correct collections
+    for o in SCENE_DATA.get("objects", []):
+        bobj = bpy.data.objects.get(o["name"])
+        if bobj and o.get("collection"):
+            col = get_or_create_collection(o["collection"])
+            # Unlink from current collections
+            for old_col in bobj.users_collection:
+                old_col.objects.unlink(bobj)
+            col.objects.link(bobj)
 
-    for o in SCENE_DATA["objects"]:
-        col = get_or_create_collection(o.get("collection") or "Collection")
-        if o["type"] == "MESH":
-            mesh = bpy.data.meshes.new(o["name"] + "_Mesh")
-            v_flat = o["verts"]
-            verts = [(v_flat[i], -v_flat[i+2], v_flat[i+1]) for i in range(0, len(v_flat), 3)]
-            idx = o["indices"] if o["indices"] else list(range(len(verts)))
-            faces = [(idx[i], idx[i+1], idx[i+2]) for i in range(0, len(idx) - 2, 3)]
-            mesh.from_pydata(verts, [], faces)
-            mesh.update()
-            uv_flat = o.get("uvs") or []
-            if uv_flat and mesh.uv_layers:
-                uv_layer = mesh.uv_layers.new(name=(o.get("uvSets") or ["UVMap"])[0])
-                for poly in mesh.polygons:
-                    for loop_idx in poly.loop_indices:
-                        v_idx = mesh.loops[loop_idx].vertex_index
-                        if v_idx * 2 + 1 < len(uv_flat):
-                            uv_layer.data[loop_idx].uv = (uv_flat[v_idx * 2], uv_flat[v_idx * 2 + 1])
-            bobj = bpy.data.objects.new(o["name"], mesh)
-            # Multi-material: materialSlots (ordem = material_index) + grupos por face
-            materialSlots = o.get("materialSlots") or ([o["materialId"]] if o.get("materialId") else [])
-            for slot_id in materialSlots:
-                if slot_id in mat_map:
-                    bobj.data.materials.append(mat_map[slot_id])
-            materialGroups = o.get("materialGroups") or []
-            if materialGroups and len(bobj.data.materials) > 1:
-                for poly in mesh.polygons:
-                    face_start = poly.index * 3
-                    for grp in materialGroups:
-                        if grp["start"] <= face_start < grp["start"] + grp["count"]:
-                            poly.material_index = int(grp["materialIndex"])
-                            break
-        elif o["type"] == "LIGHT":
-            ldata = bpy.data.lights.new(name=o["name"], type='POINT')
-            if o.get("light"):
-                ldata.energy = float(o["light"].get("intensity", 1.5)) * 100.0
-            bobj = bpy.data.objects.new(o["name"], ldata)
-        elif o["type"] == "CAMERA":
-            cdata = bpy.data.cameras.new(name=o["name"])
-            if o.get("camera"):
-                cdata.lens = float(o["camera"].get("focalLengthMm", 50.0))
-            if dof_cfg.get("enabled"):
-                cdata.dof.use_dof = True
-                cdata.dof.aperture_fstop = float(dof_cfg.get("aperture", 2.8))
-                cdata.dof.focus_distance = float(dof_cfg.get("focusDistance", 6.5))
-            bobj = bpy.data.objects.new(o["name"], cdata)
-        else:
-            bobj = bpy.data.objects.new(o["name"], None)
+def setup_render():
+    bpy.context.scene.render.fps = int(SCENE_DATA.get("fps", 24))
+    bpy.context.scene.render.engine = 'BLENDER_EEVEE_NEXT'
 
+def apply_override_transforms():
+    for o in SCENE_DATA.get("objects", []):
+        obj = bpy.data.objects.get(o["name"])
+        if not obj:
+            continue
         p = o["pos"]
-        bobj.location = (p[0], -p[2], p[1])
-        bobj.rotation_euler = (o["rot"][0], o["rot"][2], o["rot"][1])
-        bobj.scale = tuple(o["scale"])
-        col.objects.link(bobj)
-        obj_map[o["id"]] = bobj
-        if o["type"] == "MESH" and o.get("rig"):
-            arm = build_armature(o, bobj, col)
-            if arm:
-                arm_map[o["id"]] = (arm, {b["id"]: b["name"] for b in o["rig"].get("bones", [])})
+        obj.location = (p[0], -p[2], p[1])
+        obj.rotation_euler = (o["rot"][0], o["rot"][2], o["rot"][1])
+        obj.scale = tuple(o["scale"])
 
-    for o in SCENE_DATA["objects"]:
-        if o["parentId"] and o["parentId"] in obj_map and o["id"] in obj_map and not o.get("rig"):
-            obj_map[o["id"]].parent = obj_map[o["parentId"]]
-
-    # Blender 5.3+ Slotted Action API
-    keyframes = SCENE_DATA.get("keyframes", [])
-    if keyframes:
-        action = bpy.data.actions.new(name=SCENE_DATA["name"] + "_Action")
-        layer = action.layers.new(name="MainLayer")
-        strip = layer.strips.new(type='KEYFRAME')
-        by_target = {}
-        for kf in keyframes:
-            by_target.setdefault(kf["targetId"], []).append(kf)
-        for tid, klist in by_target.items():
-            obj_kfs = [k for k in klist if not k.get("boneId")]
-            bone_kfs = [k for k in klist if k.get("boneId")]
-            bobj = obj_map.get(tid)
-            if bobj and obj_kfs:
-                bobj.animation_data_create()
-                bobj.animation_data.action = action
-                slot = action.slots.new(id_type='OBJECT', name=bobj.name)
-                bobj.animation_data.action_slot = slot
-                cb = strip.channelbag(slot, ensure=True)
-                for idx_axis in range(3):
-                    fcurve = cb.fcurves.new(data_path="location", index=idx_axis)
-                    for kf in obj_kfs:
-                        if kf.get("pos"):
-                            val = kf["pos"][0] if idx_axis == 0 else (-kf["pos"][2] if idx_axis == 1 else kf["pos"][1])
-                            fcurve.keyframe_points.insert(frame=float(kf["frame"]), value=float(val))
-            if tid in arm_map and bone_kfs:
-                arm_obj, bname_map = arm_map[tid]
-                arm_obj.animation_data_create()
-                arm_obj.animation_data.action = action
-                aslot = action.slots.new(id_type='OBJECT', name=arm_obj.name)
-                arm_obj.animation_data.action_slot = aslot
-                acb = strip.channelbag(aslot, ensure=True)
-                by_bone = {}
-                for kf in bone_kfs:
-                    by_bone.setdefault(kf["boneId"], []).append(kf)
-                for bid, bklist in by_bone.items():
-                    bname = bname_map.get(bid)
-                    if not bname:
-                        continue
-                    if bname in arm_obj.pose.bones:
-                        arm_obj.pose.bones[bname].rotation_mode = 'XYZ'
-                    dpath = f'pose.bones["{bname}"].rotation_euler'
-                    for idx_axis in range(3):
-                        fc = acb.fcurves.new(data_path=dpath, index=idx_axis)
-                        for kf in bklist:
-                            if kf.get("rot"):
-                                r = kf["rot"]
-                                val = r[0] if idx_axis == 0 else (r[2] if idx_axis == 1 else r[1])
-                                fc.keyframe_points.insert(frame=float(kf["frame"]), value=float(val))
+def run_import():
+    # 1. Importa GLB (malhas, UVs, vertex groups, armatures, actions, PBR)
+    glb_path = os.path.join(os.path.dirname(__file__), "modelo.glb")
+    if not os.path.exists(glb_path):
+        print("ERROR: modelo.glb não encontrado ao lado do script")
+        return
+    bpy.ops.import_scene.gltf(filepath=glb_path)
+    
+    # 2. Aplica overlay Python (World/HDRI, Cameras/DOF, Collections, Render)
+    setup_world()
+    setup_cameras_and_dof()
+    setup_collections()
+    setup_render()
+    apply_override_transforms()
+    
+    print("Nexus3D -> Blender 5.3+ hybrid import finished!")
 
 run_import()
 print("Nexus3D -> Blender 5.3+ import finished!")
@@ -539,3 +386,4 @@ export async function exportSceneToLabActionsZip(scene: Scene): Promise<string> 
     disposeGroup(group);
   }
 }
+

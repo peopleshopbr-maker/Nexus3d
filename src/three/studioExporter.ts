@@ -830,7 +830,9 @@ def hex_to_rgba(hex_str):
 
 def create_principled_material(name, hex_color, roughness=0.28, metalness=0.15):
     mat = bpy.data.materials.new(name=name)
-    mat.use_nodes = True
+    # Blender 5.3+: use_nodes é default, não setar use_nodes = True (deprecated in 6.0)
+    if hasattr(mat, 'use_nodes') and bpy.app.version < (5, 3, 0):
+        mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
         bsdf.inputs["Base Color"].default_value = hex_to_rgba(hex_color)
@@ -876,16 +878,19 @@ def configure_render_and_compositor(scene, fps, total_frames):
     view_layer.use_pass_diffuse_direct = True
     view_layer.use_pass_glossy_direct = True
 
-    scene.use_nodes = True
-    tree = scene.node_tree
-    tree.nodes.clear()
-    rl = tree.nodes.new('CompositorNodeRLayers')
-    glare = tree.nodes.new('CompositorNodeGlare')
-    glare.glare_type = 'FOG_GLOW'
-    glare.threshold = 0.85
-    comp = tree.nodes.new('CompositorNodeComposite')
-    tree.links.new(rl.outputs['Image'], glare.inputs['Image'])
-    tree.links.new(glare.outputs['Image'], comp.inputs['Image'])
+    # Blender 5.3+: use_nodes é default, não setar use_nodes = True (deprecated in 6.0)
+    if hasattr(scene, 'use_nodes') and bpy.app.version < (5, 3, 0):
+        scene.use_nodes = True
+    if scene.node_tree:
+        tree = scene.node_tree
+        tree.nodes.clear()
+        rl = tree.nodes.new('CompositorNodeRLayers')
+        glare = tree.nodes.new('CompositorNodeGlare')
+        glare.glare_type = 'FOG_GLOW'
+        glare.threshold = 0.85
+        comp = tree.nodes.new('CompositorNodeComposite')
+        tree.links.new(rl.outputs['Image'], glare.inputs['Image'])
+        tree.links.new(glare.outputs['Image'], comp.inputs['Image'])
 
 def import_mograph_bake():
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -985,3 +990,4 @@ export async function exportMoGraphBlender53Zip(options: {
   }
   return { blob, bakeData, pythonScript };
 }
+
