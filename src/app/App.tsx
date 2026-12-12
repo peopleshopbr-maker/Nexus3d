@@ -67,8 +67,8 @@ import {
 import { parse3DModelFileBundle } from '../lib/gltfImporter';
 import { unwrapGeometry, packUvIslands } from '../modules/uv-editor/uvAlgorithms';
 import { buildBufferGeometryFromSpec } from '../lib/threeMeshBuilder';
-import LabActionsApp from '../App';
 import { StudioWorkspace } from '../theatre/components/StudioWorkspace';
+import { LabActionsSpace } from '../modules/labactions/LabActionsSpace';
 import {
   inspectBlendFile,
   type BlendAuditReport,
@@ -1076,7 +1076,7 @@ export function App() {
         {layout.activeSpace === 'labactions' && (
           <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
             <ErrorBoundary name="LabActions Studio">
-              <LabActionsApp embedded />
+              <LabActionsSpace />
             </ErrorBoundary>
           </div>
         )}

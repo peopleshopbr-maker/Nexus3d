@@ -211,6 +211,11 @@ export const TRANSLATIONS: Record<StudioLocale, Record<I18nKey, string>> = {
     'export.report.copyJson': 'Copiar JSON do Relatório',
     'export.report.copied': 'Copiado ✓',
     'export.report.close': 'Fechar',
+    // LabActions Studio (sub-tabs)
+    'lab.tab.model': 'Modelo',
+    'lab.tab.action': 'Ação',
+    'lab.tab.adjust': 'Ajuste',
+    'lab.tab.export': 'Exportar',
   },
   en: {
     // Badges & Honest State Labels
@@ -238,6 +243,11 @@ export const TRANSLATIONS: Record<StudioLocale, Record<I18nKey, string>> = {
     'theatre.frame': 'Frame',
     'theatre.rangeIn': 'In',
     'theatre.rangeOut': 'Out',
+    // LabActions Studio (sub-tabs)
+    'lab.tab.model': 'Model',
+    'lab.tab.action': 'Action',
+    'lab.tab.adjust': 'Adjust',
+    'lab.tab.export': 'Export',
     'honest.libraryFolder.button': 'Choose a folder…',
     'honest.libraryFolder.desc': 'Local folder sync is not available in this version',
     'honest.libraryFolder.tooltip':

@@ -169,4 +169,9 @@ export type I18nKey =
   | 'theatre.objects'
   | 'theatre.frame'
   | 'theatre.rangeIn'
-  | 'theatre.rangeOut';
+  | 'theatre.rangeOut'
+  // LabActions Studio (sub-tabs)
+  | 'lab.tab.model'
+  | 'lab.tab.action'
+  | 'lab.tab.adjust'
+  | 'lab.tab.export';
