@@ -92,3 +92,4 @@ viewport; cores de efetor não são exportadas.
 - [Fluxograma da Lógica do Sistema](docs/FLUXOGRAMA_LOGICA_SISTEMA.md)
 - [Regras Oficiais do Stepper](docs/STEPPER_RULES.md)
 - [Pendências Registradas](docs/PENDING_FIXES.md)
+
