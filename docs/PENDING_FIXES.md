@@ -29,3 +29,17 @@
 - **Rollback completo de uma fase:** nunca usar `<ultimo_commit>..HEAD` (intervalo vazio). Usar o intervalo inclusivo a partir do pai do primeiro commit da fase: `git revert <primeiro-commit-da-fase>^..HEAD` (ex.: `git revert 6d5b2da^..HEAD` no histórico original da Fase 2).
 - **Mudanças de layout fora do escopo:** qualquer ajuste de layout colateral (como ajuste de quebra de linha no cabeçalho do `Outliner` após adicionar badge) deve ser sinalizado ao usuário antes de prosseguir.
 
+---
+
+## 4. Resolvido na F1 (2026-12-12)
+
+- `functions/api/*` sem tipos: resolvido com `@cloudflare/workers-types` (devDependency) + `types` no `tsconfig.json` raiz e `functions/tsconfig.json` dedicado. `tsc -p functions` e `tsc` raiz: 0 erros.
+- Ferramentas de rig do agente (`validateHumanoidRig`, `mergeCharacterPartsForRig`): **implementadas** em `riggingEngine`, `threeMeshBuilder`, `store/types` e `projectStore` — a alternativa de desativar a ferramenta foi descartada porque o contrato já estava especificado pelo teste `tests/characterRigPipeline.test.ts` (18/18, `npm run test:rig`).
+
+## 5. Pendências abertas registradas na F1
+
+- **Licença do web app:** a `LICENSE` GPL-3.0 na raiz era do fork Blender e foi movida para `blender-overlay/`. O repo web está temporariamente sem arquivo de licença — decisão jurídica do proprietário (não inventar licença em código).
+- **`bun.lock` obsoleto:** mantido na raiz, mas a fonte da verdade é o `package-lock.json` (`npm ci`). Remover ou regenerar o `bun.lock` quando o Bun deixar de ser usado.
+- **Baseline visual:** os 22 snapshots atuais são do LabActions; a topbar do shell Nexus (com a aba Animação/Theatre) exige recaptura na F7 antes de qualquer verificação nova.
+- **`blender-overlay/.gitmodules`:** preservado como registro histórico do fork; dentro do web repo não tem efeito (submodules só são lidos da raiz).
+
