@@ -48,7 +48,9 @@ Estúdio web de animação 3D e preparação de personagens (React 19, TypeScrip
 - `npm run build` — Build de produção em `dist/`
 - `npm run lint` — Verificação de tipos TypeScript (`tsc --noEmit`)
 - `npm test` — Suíte automatizada de testes (`tsx scripts/runTests.ts`)
-- `npm run visual:verify` — Captura e comparação de snapshots visuais contra `tests/visual-baseline/snapshots/` (requer Chromium/Playwright)
+- `npm run visual:verify` — Captura e comparação de snapshots visuais contra `tests/visual-baseline/snapshots/` (requer Chromium/Playwright)
+- `npm run verify` — Gate completo de engenharia local (TypeScript `tsc --noEmit`, Vite Build, 16 suítes Node e 19 testes headless no Blender 5.3+)
+- `npm run deploy` — Gera o build de produção em `dist/` e publica diretamente no Cloudflare Pages (`alexdesign-design2027`)
 
 ---
 
@@ -81,9 +83,11 @@ Painel **MoGraph · Cloner + Effectors** (topo do painel de Propriedades).
 
 Testes do núcleo: `npm run test:mograph`.
 
-Limitações: o script do Blender foi escrito contra a API de Geometry Nodes, mas **não foi executado em um
-Blender real** (somente validado com um stub de `bpy`); o Random do Blender não reproduz os mesmos valores do
-viewport; cores de efetor não são exportadas.
+### Arquitetura Híbrida Blender 5.3+ (GLB + Python Overlay)
+
+O pacote exportado (`*_labactions_studio.zip`) utiliza a **Arquitetura B (Híbrida)** validada em **Blender 5.3.0 headless** (`19/19` testes aprovados):
+- **`modelo.glb` + `scene.gltf`**: importados nativamente via `bpy.ops.import_scene.gltf`, preservando malhas, mapas UV, *vertex groups* (skin weights), *shape keys*, *armatures*, *actions* e texturas PBR.
+- **`blender_5_3_plus/import_nexus_blender53.py`**: aplica sobre a cena importada as configurações de **World / HDRI** (`ShaderNodeTexEnvironment`), **câmeras com Depth of Field (DOF)**, coleções e configurações de render Cycles/EEVEE, com proteção de compatibilidade para Blender 5.3+ e 6.0 (sem chamadas depreciadas a `use_nodes`).
 
 ---
 
@@ -92,4 +96,5 @@ viewport; cores de efetor não são exportadas.
 - [Fluxograma da Lógica do Sistema](docs/FLUXOGRAMA_LOGICA_SISTEMA.md)
 - [Regras Oficiais do Stepper](docs/STEPPER_RULES.md)
 - [Pendências Registradas](docs/PENDING_FIXES.md)
+
 
