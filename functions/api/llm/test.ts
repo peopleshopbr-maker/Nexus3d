@@ -10,7 +10,7 @@ export const onRequestPost: PagesFunction<{ GEMINI_API_KEY?: string }> = async (
     const body = (await context.request.json().catch(() => ({}))) as { model?: string };
     const ai = new GoogleGenAI({ apiKey });
     const res = await ai.models.generateContent({
-      model: body.model || 'gemini-3.5-flash-lite',
+      model: body.model || 'gemini-2.5-flash',
       contents: 'Responda apenas OK.',
     });
     return Response.json({ ok: true, reply: res.text || 'OK' });
@@ -18,3 +18,4 @@ export const onRequestPost: PagesFunction<{ GEMINI_API_KEY?: string }> = async (
     return Response.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, { status: 500 });
   }
 };
+

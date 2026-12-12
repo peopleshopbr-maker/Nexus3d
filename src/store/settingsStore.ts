@@ -44,9 +44,9 @@ const DEFAULT_LAYOUT: WorkspaceLayout = {
 
 const DEFAULT_LLM_SETTINGS: LLMSettings = {
   activeProvider: 'gemini',
-  textModel: 'gemini-4-hydrogen',
-  imageModel: 'gemini-3.1-flash-lite-image',
-  embeddingModel: 'gemini-embedding-2',
+  textModel: 'gemini-2.5-flash',
+  imageModel: 'imagen-3.0-generate-002',
+  embeddingModel: 'text-embedding-004',
   custom3DEndpointUrl: '',
   custom3DAuthHeader: '',
   providers: {
@@ -54,8 +54,8 @@ const DEFAULT_LLM_SETTINGS: LLMSettings = {
       id: 'gemini',
       label: 'Gemini (Servidor AI Studio)',
       endpointUrl: '/api/llm/chat',
-      selectedModel: 'gemini-4-hydrogen',
-      availableModels: ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
+      selectedModel: 'gemini-2.5-flash',
+      availableModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
     },
     openai: {
       id: 'openai',
@@ -273,3 +273,4 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     });
   },
 }));
+
