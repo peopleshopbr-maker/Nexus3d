@@ -12,7 +12,7 @@ type = "add-on"
 
 tags = ["Motion Graphic", "Geometry Nodes", "Animation", "Object"]
 
-blender_version_min = "4.2.0"
+blender_version_min = "5.3.0"
 # 5.3+ é o alvo de desenvolvimento; a API usada (interface.new_socket, Simulation
 # Zone, extrusão via bpy.types.Curve) é estável a partir do 4.2 LTS.
 blender_version_max = "6.0.0"

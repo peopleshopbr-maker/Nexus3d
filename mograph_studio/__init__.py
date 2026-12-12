@@ -25,7 +25,7 @@ bl_info = {
     "name": "MoGraph Studio C4D-Flow",
     "author": "MoGraph Studio",
     "version": (1, 0, 0),
-    "blender": (4, 2, 0),
+    "blender": (5, 3, 0),
     "location": "View3D > Header > MoGraph | View3D > Sidebar (N) > MoGraph",
     "description": "Cloners, Effectors e motion design estilo C4D sobre Geometry Nodes",
     "category": "Add Mesh",
