@@ -45,6 +45,15 @@ export interface GeometrySpec {
   colors?: number[];
   skinIndices?: number[];
   skinWeights?: number[];
+  /** Grupos de faces por material slot (índices no buffer `indices`). */
+  materialGroups?: MaterialGeometryGroup[];
+}
+
+/** Grupo contíguo de faces associado a um material slot. */
+export interface MaterialGeometryGroup {
+  materialIndex: number;
+  start: number;
+  count: number;
 }
 
 export interface LightSpec {
@@ -114,6 +123,8 @@ export interface SceneObject {
   wireframe?: boolean;
   geometry?: GeometrySpec;
   materialId?: string;
+  /** Slots de material da malha (multi-material); `materialId` espelha o slot 0. */
+  materialSlots?: string[];
   light?: LightSpec;
   camera?: CameraSpec;
   rig?: RigSpec;

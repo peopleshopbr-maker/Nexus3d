@@ -106,6 +106,127 @@ export function generateBonesFromGuides(guides: JointGuideMarker[]): BoneNode[] 
   });
 }
 
+export type BoneRole =
+  | 'hips'
+  | 'spine'
+  | 'chest'
+  | 'head'
+  | 'upperArmL'
+  | 'forearmL'
+  | 'handL'
+  | 'upperArmR'
+  | 'forearmR'
+  | 'handR'
+  | 'thighL'
+  | 'shinL'
+  | 'footL'
+  | 'thighR'
+  | 'shinR'
+  | 'footR';
+
+/** Papéis anatômicos obrigatórios de um rig humanóide completo. */
+export const REQUIRED_BONE_ROLES: BoneRole[] = [
+  'hips', 'chest', 'head',
+  'upperArmL', 'forearmL', 'handL',
+  'upperArmR', 'forearmR', 'handR',
+  'thighL', 'shinL', 'footL',
+  'thighR', 'shinR', 'footR',
+];
+
+const BONE_ROLE_PATTERNS: Array<{ role: BoneRole; test: (id: string, name: string) => boolean }> = [
+  { role: 'hips', test: (_id, n) => n === 'def-spine' || n.includes('hips') || n.includes('quadril') },
+  { role: 'chest', test: (_id, n) => n.includes('spine.003') || n.includes('chest') || n.includes('peito') },
+  { role: 'head', test: (_id, n) => n.includes('spine.006') || n.includes('head') || n.includes('cabeca') },
+  { role: 'spine', test: (_id, n) => n.includes('spine.001') || n.includes('spine1') },
+  { role: 'upperArmL', test: (_id, n) => n.includes('upper_arm.l') || n.includes('upper_arm_l') },
+  { role: 'forearmL', test: (_id, n) => n.includes('forearm.l') || n.includes('forearm_l') },
+  { role: 'handL', test: (_id, n) => n === 'def-hand.l' || n.includes('hand.l') || n.includes('hand_l') },
+  { role: 'upperArmR', test: (_id, n) => n.includes('upper_arm.r') || n.includes('upper_arm_r') },
+  { role: 'forearmR', test: (_id, n) => n.includes('forearm.r') || n.includes('forearm_r') },
+  { role: 'handR', test: (_id, n) => n === 'def-hand.r' || n.includes('hand.r') || n.includes('hand_r') },
+  { role: 'thighL', test: (_id, n) => n.includes('thigh.l') || n.includes('thigh_l') || n.includes('coxa_e') },
+  { role: 'shinL', test: (_id, n) => n.includes('shin.l') || n.includes('shin_l') || n.includes('canela_e') },
+  { role: 'footL', test: (_id, n) => n.includes('foot.l') || n.includes('foot_l') },
+  { role: 'thighR', test: (_id, n) => n.includes('thigh.r') || n.includes('thigh_r') || n.includes('coxa_d') },
+  { role: 'shinR', test: (_id, n) => n.includes('shin.r') || n.includes('shin_r') || n.includes('canela_d') },
+  { role: 'footR', test: (_id, n) => n.includes('foot.r') || n.includes('foot_r') },
+];
+
+/** Mapeia cada papel anatômico para o id do osso correspondente (ou `null`). */
+export function resolveBoneRoles(bones: BoneNode[]): Record<BoneRole, string | null> {
+  const roles = {} as Record<BoneRole, string | null>;
+  for (const { role, test } of BONE_ROLE_PATTERNS) {
+    const bone = bones.find(b => test(b.id.toLowerCase(), b.name.toLowerCase()));
+    roles[role] = bone ? bone.id : null;
+  }
+  return roles;
+}
+
+export function findBoneForRole(bones: BoneNode[], role: BoneRole): BoneNode | undefined {
+  const boneId = resolveBoneRoles(bones)[role];
+  return boneId ? bones.find(b => b.id === boneId) : undefined;
+}
+
+export interface HumanoidRigValidation {
+  ok: boolean;
+  issues: string[];
+  rolesMissing: string[];
+}
+
+/**
+ * Valida a coesão de um esqueleto humanóide: ids únicos, exatamente uma raiz,
+ * nenhuma referência a pai inexistente, sem ciclos e todos os papéis presentes.
+ */
+export function validateHumanoidRig(bones: BoneNode[]): HumanoidRigValidation {
+  const issues: string[] = [];
+  if (!bones || bones.length === 0) {
+    return {
+      ok: false,
+      issues: ['Esqueleto vazio: nenhum osso encontrado.'],
+      rolesMissing: [...REQUIRED_BONE_ROLES],
+    };
+  }
+
+  const byId = new Map<string, BoneNode>();
+  for (const b of bones) {
+    if (byId.has(b.id)) issues.push(`Osso duplicado: id "${b.id}" repetido.`);
+    byId.set(b.id, b);
+  }
+
+  for (const b of bones) {
+    if (b.parentBoneId && !byId.has(b.parentBoneId)) {
+      issues.push(`Hierarquia fragmentada: osso "${b.name}" referencia pai inexistente "${b.parentBoneId}".`);
+    }
+  }
+
+  const roots = bones.filter(b => !b.parentBoneId);
+  if (roots.length !== 1) {
+    issues.push(`Hierarquia fragmentada: esperada exatamente 1 raiz, encontrados ${roots.length}.`);
+  }
+
+  for (const b of bones) {
+    const seen = new Set<string>();
+    let cursor: BoneNode | undefined = b;
+    while (cursor?.parentBoneId) {
+      if (seen.has(cursor.id)) {
+        issues.push(`Hierarquia fragmentada: ciclo detectado a partir do osso "${b.name}".`);
+        break;
+      }
+      seen.add(cursor.id);
+      cursor = byId.get(cursor.parentBoneId);
+      if (!cursor) break;
+    }
+  }
+
+  const roles = resolveBoneRoles(bones);
+  const rolesMissing = REQUIRED_BONE_ROLES.filter(r => !roles[r]);
+  for (const role of rolesMissing) {
+    issues.push(`Papel obrigatório ausente: ${role}.`);
+  }
+
+  return { ok: issues.length === 0, issues, rolesMissing };
+}
+
 /**
  * Heuristic check to detect whether an unrigged imported mesh has T-pose / standing humanoid proportions.
  */

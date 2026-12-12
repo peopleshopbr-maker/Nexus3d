@@ -1,6 +1,37 @@
 import * as THREE from 'three';
-import type { SceneObject, Material } from '../store/types';
+import type { SceneObject, Material, MaterialGeometryGroup } from '../store/types';
 import { createPrimitiveGeometry, applyFlatPositions } from '../utils/meshEditor';
+
+/**
+ * Funde grupos adjacentes do mesmo slot (contíguos em `start`) em um só.
+ * Retorna `undefined` quando não há grupos.
+ */
+export function coalesceMaterialGroups(
+  groups: readonly MaterialGeometryGroup[] | undefined | null,
+): MaterialGeometryGroup[] | undefined {
+  if (!groups || groups.length === 0) return undefined;
+  const out: MaterialGeometryGroup[] = [];
+  for (const g of groups) {
+    const prev = out[out.length - 1];
+    if (prev && prev.materialIndex === g.materialIndex && prev.start + prev.count === g.start) {
+      prev.count += g.count;
+    } else {
+      out.push({ ...g });
+    }
+  }
+  return out;
+}
+
+/** Recria os grupos de renderização Three.js (`geometry.groups`) a partir dos slots. */
+export function applyMaterialGroups(
+  geo: THREE.BufferGeometry,
+  groups: readonly MaterialGeometryGroup[],
+): void {
+  geo.clearGroups();
+  for (const g of groups) {
+    geo.addGroup(g.start, g.count, g.materialIndex);
+  }
+}
 
 const textureLoader = new THREE.TextureLoader();
 

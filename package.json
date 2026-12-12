@@ -14,6 +14,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "tsx scripts/runTests.ts",
+    "test:rig": "tsx tests/characterRigPipeline.test.ts",
     "visual:baseline": "tsx scripts/visualBaseline.ts verify-repeatability",
     "visual:verify": "tsx scripts/visualBaseline.ts capture /tmp/visual-baseline-check && tsx scripts/visualBaseline.ts compare tests/visual-baseline/snapshots /tmp/visual-baseline-check /tmp/visual-baseline-diff"
   },

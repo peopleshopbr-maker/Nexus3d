@@ -23,10 +23,11 @@ import type {
   RigSpec,
   RigLimbId,
   ActionSlotClip,
+  MaterialGeometryGroup,
 } from './types';
 import type { PrimitiveKind } from '../utils/meshEditor';
 import type { ToastItem, ToastKind } from '../components/ui/Toast';
-import { buildBufferGeometryFromSpec } from '../lib/threeMeshBuilder';
+import { buildBufferGeometryFromSpec, coalesceMaterialGroups } from '../lib/threeMeshBuilder';
 import {
   mapImportedAnimationsToObjectKeyframes,
   type ImportedModelBundle,
@@ -654,6 +655,15 @@ interface ProjectStoreState {
     mirrorX?: boolean
   ) => void;
   generateRigFromGuides: (objectId: string) => boolean;
+  mergeCharacterPartsForRig: (opts?: { objectIds?: string[]; name?: string }) => {
+    ok: boolean;
+    objectId?: string;
+    objectName?: string;
+    mergedCount: number;
+    materialSlotCount: number;
+    height: number;
+    error?: string;
+  };
   setLimbIkFk: (objectId: string, limb: RigLimbId, blend: number, poleDeg?: number) => void;
   addTimelineMarker: (frame: number, label: string) => void;
   removeTimelineMarker: (id: string) => void;
@@ -2741,6 +2751,147 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     );
     if (ok && firstBone) set({ selectedBoneId: firstBone });
     return ok;
+  },
+
+  /**
+   * Mescla as partes do personagem em uma malha única pronta para rig:
+   * aplica o transform de cada parte, preserva material slots (grupos de
+   * faces) e UVs, centraliza X/Z em 0 e apoia a sola em Y=0. As partes
+   * removidas têm seus filhos reparentizados para a malha mesclada.
+   * Sem `objectIds`, mescla todas as malhas com geometria custom da cena ativa.
+   */
+  mergeCharacterPartsForRig: opts => {
+    const state = get();
+    const scene = getActiveScene(state.project);
+    const requested = opts?.objectIds && opts.objectIds.length > 0 ? opts.objectIds : undefined;
+    const parts = Object.values(scene.objects).filter(obj => {
+      if (obj.type !== 'MESH') return false;
+      if (requested && !requested.includes(obj.id)) return false;
+      const spec = obj.geometry;
+      return Boolean(spec?.customPositions && spec.customPositions.length >= 9 && spec.indices && spec.indices.length >= 3);
+    });
+
+    if (parts.length === 0) {
+      return {
+        ok: false,
+        mergedCount: 0,
+        materialSlotCount: 0,
+        height: 0,
+        error: 'Nenhuma parte com malha customizada encontrada para mesclar.',
+      };
+    }
+
+    const posOut: number[] = [];
+    const uvOut: number[] = [];
+    const idxOut: number[] = [];
+    const materialSlots: string[] = [];
+    const materialGroups: MaterialGeometryGroup[] = [];
+    let vertOffset = 0;
+
+    const ensureSlot = (matId: string): number => {
+      const found = materialSlots.indexOf(matId);
+      if (found !== -1) return found;
+      materialSlots.push(matId);
+      return materialSlots.length - 1;
+    };
+
+    const v = new THREE.Vector3();
+    for (const part of parts) {
+      const spec = part.geometry!;
+      const positions = spec.customPositions!;
+      const indices = spec.indices!;
+      const uvs = spec.uvs && spec.uvs.length === (positions.length / 3) * 2
+        ? spec.uvs
+        : new Array((positions.length / 3) * 2).fill(0);
+      const t = part.transform;
+      const matrix = new THREE.Matrix4().compose(
+        new THREE.Vector3(t.pos[0], t.pos[1], t.pos[2]),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(t.rot[0], t.rot[1], t.rot[2])),
+        new THREE.Vector3(t.scale[0], t.scale[1], t.scale[2]),
+      );
+      for (let i = 0; i < positions.length; i += 3) {
+        v.set(positions[i], positions[i + 1], positions[i + 2]).applyMatrix4(matrix);
+        posOut.push(v.x, v.y, v.z);
+      }
+      for (let i = 0; i < uvs.length; i++) uvOut.push(uvs[i]);
+
+      const slot = ensureSlot(part.materialId || materialSlots[0] || 'mat_default');
+      const start = idxOut.length;
+      for (const idx of indices) idxOut.push(idx + vertOffset);
+      materialGroups.push({ materialIndex: slot, start, count: idxOut.length - start });
+      vertOffset += positions.length / 3;
+    }
+
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < posOut.length; i += 3) {
+      minX = Math.min(minX, posOut[i]);
+      maxX = Math.max(maxX, posOut[i]);
+      minY = Math.min(minY, posOut[i + 1]);
+      maxY = Math.max(maxY, posOut[i + 1]);
+      minZ = Math.min(minZ, posOut[i + 2]);
+      maxZ = Math.max(maxZ, posOut[i + 2]);
+    }
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    for (let i = 0; i < posOut.length; i += 3) {
+      posOut[i] -= cx;
+      posOut[i + 1] -= minY;
+      posOut[i + 2] -= cz;
+    }
+
+    const mergedId = parts[0].id;
+    const mergedName = opts?.name?.trim() ? opts.name.trim() : parts[0].name;
+    const removedIds = new Set(parts.slice(1).map(p => p.id));
+    const coalesced = coalesceMaterialGroups(materialGroups);
+
+    const ok = get().mutateActiveScene(
+      sc => {
+        const anchor = sc.objects[mergedId];
+        if (!anchor) return false;
+        anchor.name = mergedName;
+        anchor.transform = { pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] };
+        anchor.geometry = {
+          kind: 'custom',
+          customPositions: posOut,
+          indices: idxOut,
+          uvs: uvOut,
+          ...(coalesced ? { materialGroups: coalesced } : {}),
+        };
+        anchor.materialSlots = materialSlots;
+        anchor.materialId = materialSlots[0];
+        anchor.modifiers = [];
+        for (const removedId of removedIds) {
+          delete sc.objects[removedId];
+          sc.rootIds = sc.rootIds.filter(id => id !== removedId);
+        }
+        for (const obj of Object.values(sc.objects)) {
+          if (obj.parentId && removedIds.has(obj.parentId)) obj.parentId = mergedId;
+        }
+        if (!sc.rootIds.includes(mergedId) && !anchor.parentId) sc.rootIds.push(mergedId);
+      },
+      { label: 'Mesclar partes do personagem (rig)', source: 'agent' },
+    );
+
+    if (!ok) {
+      return {
+        ok: false,
+        mergedCount: 0,
+        materialSlotCount: materialSlots.length,
+        height: maxY - minY,
+        error: 'Falha ao aplicar a mesclagem na cena.',
+      };
+    }
+
+    set({ selectedId: mergedId });
+    return {
+      ok: true,
+      objectId: mergedId,
+      objectName: mergedName,
+      mergedCount: parts.length,
+      materialSlotCount: materialSlots.length,
+      height: maxY - minY,
+    };
   },
 
   setLimbIkFk: (objectId, limb, blend, poleDeg) => {

@@ -190,6 +190,10 @@ export function buildBlender53PythonScript(scene: Scene): string {
         rot: obj.transform.rot,
         scale: obj.transform.scale,
         materialId: obj.materialId || null,
+        materialSlots: obj.materialSlots && obj.materialSlots.length > 0
+          ? obj.materialSlots
+          : (obj.materialId ? [obj.materialId] : []),
+        materialGroups: obj.geometry?.materialGroups || [],
         verts,
         indices: indices || null,
         uvs,
@@ -358,8 +362,19 @@ def run_import():
                         if v_idx * 2 + 1 < len(uv_flat):
                             uv_layer.data[loop_idx].uv = (uv_flat[v_idx * 2], uv_flat[v_idx * 2 + 1])
             bobj = bpy.data.objects.new(o["name"], mesh)
-            if o["materialId"] and o["materialId"] in mat_map:
-                bobj.data.materials.append(mat_map[o["materialId"]])
+            # Multi-material: materialSlots (ordem = material_index) + grupos por face
+            materialSlots = o.get("materialSlots") or ([o["materialId"]] if o.get("materialId") else [])
+            for slot_id in materialSlots:
+                if slot_id in mat_map:
+                    bobj.data.materials.append(mat_map[slot_id])
+            materialGroups = o.get("materialGroups") or []
+            if materialGroups and len(bobj.data.materials) > 1:
+                for poly in mesh.polygons:
+                    face_start = poly.index * 3
+                    for grp in materialGroups:
+                        if grp["start"] <= face_start < grp["start"] + grp["count"]:
+                            poly.material_index = int(grp["materialIndex"])
+                            break
         elif o["type"] == "LIGHT":
             ldata = bpy.data.lights.new(name=o["name"], type='POINT')
             if o.get("light"):
