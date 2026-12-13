@@ -49,7 +49,7 @@ export const WORKSPACE_TABS: WorkspaceTabDef[] = [
     title: 'Meta-Rig, Armature, pesos e controles IK/FK',
   },
   {
-    id: 'moodboard',
+    id: 'assets',
     label: 'Assets',
     icon: <ImageIcon size={14} />,
     shortcut: 'Ctrl+4',

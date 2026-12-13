@@ -17,6 +17,7 @@ import { PropertyInspector } from './PropertyInspector';
 import { SequenceTimeline } from './SequenceTimeline';
 import { useProjectStore, getActiveScene } from '../../store/projectStore';
 import { registerActiveMotionStudio, syncSceneObjectsToMotionSheet } from '../motionStudioBridge';
+import { buildBufferGeometryFromSpec, buildStandardMaterialFromSpec } from '../../lib/threeMeshBuilder';
 
 const vec3Schema = (min: number, max: number, precision = 2) =>
   types.compound({
@@ -137,7 +138,41 @@ export const StudioWorkspace: React.FC = () => {
   useEffect(() => {
     registerActiveMotionStudio(project, sheet);
     syncSceneObjectsToMotionSheet(sheet, activeScene.objects);
-  }, [project, sheet, activeScene.objects]);
+
+    const refs = refsRef.current;
+    if (!refs || !ready) return;
+
+    const defaultDemoNames = new Set(['Mixar_Core_Cube', 'Cyber_Sphere', 'Mixie_Ico', 'Key_Light', 'Main_Camera']);
+    Object.values(activeScene.objects).forEach(obj => {
+      if (!obj || obj.type !== 'MESH' || !obj.visible) return;
+      if (defaultDemoNames.has(obj.name) && !obj.rig) return;
+
+      const label = obj.rig ? obj.name + ' [Rig]' : obj.name;
+      let mesh = refs.meshes.get(label) as THREE.Mesh | undefined;
+      if (!mesh) {
+        const geo = buildBufferGeometryFromSpec(obj);
+        const matSpec = obj.materialId ? activeScene.materials[obj.materialId] : undefined;
+        const hasVC = Boolean(obj.geometry?.colors && obj.geometry.colors.length > 0);
+        const mat = buildStandardMaterialFromSpec(matSpec, { hasVertexColors: hasVC });
+        mesh = new THREE.Mesh(geo, mat);
+        mesh.name = label;
+        mesh.position.set(...obj.transform.pos);
+        mesh.rotation.set(...obj.transform.rot);
+        mesh.scale.set(...obj.transform.scale);
+        refs.scene.add(mesh);
+        refs.meshes.set(label, mesh);
+
+        const target = { position: mesh.position, rotation: mesh.rotation, scale: mesh.scale };
+        refs.targets.set(label, target);
+        const handle = sheet.getObject(label);
+        if (handle) {
+          handle.bindTarget(target);
+          handle.applyToTarget();
+        }
+        setSelectedName(label);
+      }
+    });
+  }, [project, sheet, activeScene.objects, activeScene.materials, ready]);
 
   /* Cena Three.js + registro dos Sheet Objects */
   useEffect(() => {
@@ -295,7 +330,7 @@ export const StudioWorkspace: React.FC = () => {
     const refs = refsRef.current;
     if (!refs || !ready) return;
     const mesh = refs.meshes.get(selectedName);
-    if (mesh && (selectedName === 'Cube' || selectedName === 'Sphere')) {
+    if (mesh && selectedName !== 'KeyLight' && selectedName !== 'Camera') {
       refs.controls.attach(mesh);
     } else {
       refs.controls.detach();

@@ -194,8 +194,8 @@ export const AssetsSpace: React.FC = () => {
     } else {
       addPrimitiveObject('cube');
     }
-    updateLayout({ activeSpace: 'cena' });
-    pushToast('success', 'Inserido na Cena', asset.name);
+    updateLayout({ activeSpace: 'theatre' });
+    pushToast('success', 'Enviado ao Motion Studio', asset.name);
   };
 
   const displayedAssets = useMemo(() => {
