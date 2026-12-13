@@ -63,7 +63,7 @@ const AssetsSpace = lazy(() => import('../modules/assets/AssetsSpace').then(m =>
 const LLMSettingsModal = lazy(() => import('../modules/llm/LLMSettingsModal').then(m => ({ default: m.LLMSettingsModal })));
 const GenerationModal = lazy(() => import('../modules/generation/GenerationModal').then(m => ({ default: m.GenerationModal })));
 import { TimelinePanel } from '../modules/animation/TimelinePanel';
-import { ThemePicker, applyStudioTheme, type StudioTheme } from '../components/ThemePicker';
+import { applyStudioTheme, type StudioTheme } from '../components/ThemePicker';
 import { CommandPaletteModal, type CommandItem } from '../modules/onboarding/CommandPaletteModal';
 import { TourOverlay } from '../modules/onboarding/TourOverlay';
 import { publishSceneToStandaloneHtml } from '../modules/publish/publishHtml';
@@ -1008,7 +1008,6 @@ export function App() {
             <Search className="w-3.5 h-3.5" />
           </IconButton>
 
-          <ThemePicker />
 
           <IconButton onClick={() => setPrefsOpen(true)} label="Preferências (Ctrl+,)">
             <Disc className="w-3.5 h-3.5" />
