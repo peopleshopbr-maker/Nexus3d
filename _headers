@@ -1,9 +1,21 @@
-# Cloudflare Pages HTTP Headers for WebAssembly / SharedArrayBuffer & Motion Engine
+# Cloudflare Pages — cabeçalhos HTTP
+#
+# Aplicado a todas as respostas (inclusive assets). A CSP abaixo reflete o que o
+# app realmente carrega: Google Fonts, GSI (login Google), unpkg (HTML publicado
+# standalone usa importmap do three) e a API do Gemini.
+#
+# Se adicionar um novo CDN/script, atualize script-src/connect-src aqui — um
+# recurso bloqueado pela CSP aparece no console do navegador com "Refused to ...".
+
 /*
   X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=()
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
   Cross-Origin-Resource-Policy: cross-origin
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://www.gstatic.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' blob: data: https:; media-src 'self' blob: data:; connect-src 'self' blob: data: https://generativelanguage.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://unpkg.com https://image.pollinations.ai; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com; upgrade-insecure-requests
 
 /*.wasm
   Content-Type: application/wasm

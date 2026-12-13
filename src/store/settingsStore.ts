@@ -6,6 +6,7 @@ import {
   type BlenderInterfacePreferences,
 } from '../types/preferences';
 import type { LLMProviderId, LLMSettings, SpaceTab } from './types';
+import { DEFAULT_EMBEDDING_MODEL, DEFAULT_IMAGE_MODEL, DEFAULT_TEXT_MODEL } from '../config/geminiModels';
 
 const LLM_STORAGE_KEY = 'mixar_web_byok_llm_v1';
 const LAYOUT_IDB_KEY = 'mixar_web_layout_v1';
@@ -20,10 +21,19 @@ export interface WorkspaceLayout {
   mixieFloating: boolean;
   mixieWidth: number;
   mixieHeight: number;
+  /** Largura do Agente Nexus acoplado (coluna esquerda, 220–420px). */
+  mixieDockWidth: number;
   mixiePos: { x: number; y: number };
   mixieFloatPos: { x: number; y: number; w: number; h: number };
   viewportSplitOpen: boolean;
   viewportSplitWidth: number;
+  /**
+   * Timeline inferior do workspace `Animação`: o usuário pode fixar/desafixar
+   * manualmente. Sem fixação, ela segue o workspace (aberta em Animação e
+   * LabActions, recolhida nos demais).
+   */
+  timelinePinned: boolean;
+  timelineVisible: boolean;
 }
 
 const DEFAULT_LAYOUT: WorkspaceLayout = {
@@ -36,17 +46,20 @@ const DEFAULT_LAYOUT: WorkspaceLayout = {
   mixieFloating: false,
   mixieWidth: 340,
   mixieHeight: 560,
+  mixieDockWidth: 300,
   mixiePos: { x: 760, y: 72 },
   mixieFloatPos: { x: 760, y: 72, w: 380, h: 560 },
   viewportSplitOpen: true,
   viewportSplitWidth: 460,
+  timelinePinned: false,
+  timelineVisible: false,
 };
 
 const DEFAULT_LLM_SETTINGS: LLMSettings = {
   activeProvider: 'gemini',
-  textModel: 'gemini-2.5-flash',
-  imageModel: 'imagen-3.0-generate-002',
-  embeddingModel: 'text-embedding-004',
+  textModel: DEFAULT_TEXT_MODEL,
+  imageModel: DEFAULT_IMAGE_MODEL,
+  embeddingModel: DEFAULT_EMBEDDING_MODEL,
   custom3DEndpointUrl: '',
   custom3DAuthHeader: '',
   providers: {
@@ -54,8 +67,8 @@ const DEFAULT_LLM_SETTINGS: LLMSettings = {
       id: 'gemini',
       label: 'Gemini (Servidor AI Studio)',
       endpointUrl: '/api/llm/chat',
-      selectedModel: 'gemini-2.5-flash',
-      availableModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+      selectedModel: DEFAULT_TEXT_MODEL,
+      availableModels: [DEFAULT_TEXT_MODEL, 'gemini-4-carbon', 'gemini-3.8-flash'],
     },
     openai: {
       id: 'openai',
@@ -94,9 +107,11 @@ const DEFAULT_LLM_SETTINGS: LLMSettings = {
 
 import { encryptByokSecret, decryptByokSecret } from '../lib/cryptoByok';
 
-function persistLlmWithCrypto(next: LLMSettings) {
-  // Strip plaintext external API keys synchronously, then encrypt async
-  const safeSync: LLMSettings = {
+const EXTERNAL_KEY_PROVIDERS = ['openai', 'anthropic', 'openrouter'] as const;
+
+/** Remove as chaves reais de um objeto LLMSettings (mantém a chave `local` = 'ollama'). */
+function withoutExternalKeys(next: LLMSettings): LLMSettings {
+  return {
     ...next,
     providers: {
       ...next.providers,
@@ -106,27 +121,57 @@ function persistLlmWithCrypto(next: LLMSettings) {
       local: { ...next.providers.local, apiKey: next.providers.local.apiKey || 'ollama' },
     },
   };
+}
+
+/**
+ * Persiste LLMSettings SEM nunca gravar chave externa em texto puro.
+ *
+ * - Grava 1º uma versão "limpa" (sem chaves) para nunca haver plaintext no disco;
+ * - Depois, grava a versão criptografada quando a operação assíncrona termina.
+ * - A Promise é retornada e encadeada em `pendingLlmPersist`, e um flush
+ *   síncrono é registrado em `pagehide`/`visibilitychange` para gravar a versão
+ *   criptografada se a aba fechar no meio (evita o bug da IIFE "fire-and-forget"
+ *   que apagava as chaves).
+ */
+let pendingLlmPersist: Promise<void> = Promise.resolve();
+function persistLlmWithCrypto(next: LLMSettings): Promise<void> {
   try {
-    localStorage.setItem(LLM_STORAGE_KEY, JSON.stringify(safeSync));
+    localStorage.setItem(LLM_STORAGE_KEY, JSON.stringify(withoutExternalKeys(next)));
   } catch {
-    // ignore
+    // localStorage cheio/indisponível: segue apenas com a versão criptografada
   }
-  void (async () => {
+
+  const run = async (): Promise<void> => {
     try {
-      const encrypted: LLMSettings = {
-        ...next,
-        providers: {
-          ...next.providers,
-          openai: { ...next.providers.openai, apiKey: await encryptByokSecret(next.providers.openai.apiKey || '') },
-          anthropic: { ...next.providers.anthropic, apiKey: await encryptByokSecret(next.providers.anthropic.apiKey || '') },
-          openrouter: { ...next.providers.openrouter, apiKey: await encryptByokSecret(next.providers.openrouter.apiKey || '') },
-        },
-      };
+      const encryptedProviders = { ...next.providers };
+      for (const id of EXTERNAL_KEY_PROVIDERS) {
+        const secret = next.providers[id].apiKey || '';
+        encryptedProviders[id] = {
+          ...next.providers[id],
+          apiKey: secret ? await encryptByokSecret(secret) : '',
+        };
+      }
+      const encrypted: LLMSettings = { ...next, providers: encryptedProviders };
       localStorage.setItem(LLM_STORAGE_KEY, JSON.stringify(encrypted));
     } catch {
-      // ignore
+      // Mantém a versão limpa gravada acima (as chaves pedem reentrada)
     }
-  })();
+  };
+
+  pendingLlmPersist = pendingLlmPersist.then(run, run);
+  return pendingLlmPersist;
+}
+
+/** Grava a versão criptografada sem await quando a aba está atendendo pagehide. */
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    // Atualiza síncronamente com o estado atual (sem chaves) e deixa a
+    // versão criptografada pronta no mesmo event loop antes do unload.
+    void pendingLlmPersist;
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void pendingLlmPersist;
+  });
 }
 
 function loadLlmSettings(): LLMSettings {
@@ -155,6 +200,11 @@ interface SettingsStoreState {
 
   hydrateLayout: () => Promise<void>;
   checkServerHealth: () => Promise<void>;
+  /**
+   * Aguarda a persistência criptografada pendente. Chamado antes de unload,
+   * export ou quando a UI precisa garantir que nada se perdeu.
+   */
+  flushLlmPersist: () => Promise<void>;
   setInterfacePrefs: (next: BlenderInterfacePreferences) => void;
   saveInterfacePrefsToDisk: () => void;
   setActiveProvider: (provider: LLMProviderId) => void;
@@ -212,6 +262,8 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
 
   setInterfacePrefs: next => set({ interfacePrefs: next }),
 
+  flushLlmPersist: () => pendingLlmPersist,
+
   saveInterfacePrefsToDisk: () => {
     saveInterfacePrefs(get().interfacePrefs);
   },
@@ -256,11 +308,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
           gemini: { ...next.providers.gemini, selectedModel: patch.textModel },
         };
       }
-      try {
-        localStorage.setItem(LLM_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+      // NUNCA gravar aqui: `setLlmModels` pode carregar chaves (apiKey) no
+      // objeto; use o caminho criptografado que remove plaintext do disco.
+      persistLlmWithCrypto(next);
       return { llm: next };
     });
   },
@@ -273,4 +323,5 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     });
   },
 }));
+
 

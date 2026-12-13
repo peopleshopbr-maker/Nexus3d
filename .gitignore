@@ -10,10 +10,15 @@ __pycache__/
 *.pyc
 *.zip
 tmp/
+visual-baseline-work/
 .DS_Store
 *.log
 .env*
 !.env.example
+# Dumps/backups manuais de código não pertencem ao repositório
+*_CODIGO_COMPLETO.txt
+client_secret_*.apps.googleusercontent.com.json
+*.bak
 .vscode/
 blender-overlay/archives/
 blender-overlay/.aistudio/

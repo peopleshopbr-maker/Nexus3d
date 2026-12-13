@@ -2,6 +2,7 @@ import type { Generation3DProvider, GeneratedMeshPayload } from './types';
 import { imageToReliefGeometry, decimateMeshBuffers, autoBoxUv, segmentMeshIntoParts } from './meshProcessing';
 import { useSettingsStore } from '../../store/settingsStore';
 import { parseGlbBuffer } from '../../lib/gltfImporter';
+import { workerAuthHeaders } from '../../lib/workerAuth';
 
 export const GeminiReliefProvider: Generation3DProvider = {
   id: 'gemini-relief',
@@ -21,7 +22,7 @@ export const GeminiReliefProvider: Generation3DProvider = {
     const resp = await fetch('/api/llm/image', {
       method: 'POST',
       signal: opts?.signal,
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerAuthHeaders(),
       body: JSON.stringify({
         prompt: `Single isolated 3D object studio render centered on a clean flat light gray background, clear silhouette, front three-quarter view: ${prompt}`,
         model: useSettingsStore.getState().llm.imageModel,

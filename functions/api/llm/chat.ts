@@ -1,49 +1,53 @@
 /// <reference types="@cloudflare/workers-types" />
-import { GoogleGenAI, Type, type Content, type Part } from '@google/genai';
+import {
+  authErrorResponse,
+  authSubject,
+  checkRateLimit,
+  limitFor,
+  rateLimitResponse,
+  resolveAuth,
+  type Env as AuthEnv,
+} from '../../lib/googleAuth';
 
-interface Env {
+interface Env extends AuthEnv {
   GEMINI_API_KEY?: string;
 }
 
-function mapSchemaType(val: unknown): Type {
-  switch (String(val || '').toLowerCase()) {
-    case 'number': return Type.NUMBER;
-    case 'integer': return Type.INTEGER;
-    case 'boolean': return Type.BOOLEAN;
-    case 'array': return Type.ARRAY;
-    case 'object': return Type.OBJECT;
-    default: return Type.STRING;
-  }
-}
+/**
+ * Normalização de modelo do Worker (fonte de verdade: src/config/geminiModels.ts).
+ * IDs abaixo são os mesmos do catálogo; `scripts/runTests.ts` (suíte 17) garante
+ * que o catálogo de `functions/api/llm/models.ts` e o do frontend não divergem.
+ */
+const DEFAULT_AGENT_MODEL = 'gemini-4-hydrogen';
+const KNOWN_TEXT_MODELS = new Set([
+  'gemini-4-hydrogen',
+  'gemini-4-carbon',
+  'gemini-4-neon',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+]);
+const LEGACY_ALIASES: Record<string, string> = {
+  'gemini-4-flash': 'gemini-4-hydrogen',
+  'gemini-flash-latest': 'gemini-4-hydrogen',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-4-carbon',
+};
 
-function convertSchema(schema: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  if (!schema || typeof schema !== 'object') return undefined;
-  const out: Record<string, unknown> = { type: mapSchemaType(schema.type) };
-  if (typeof schema.description === 'string') out.description = schema.description;
-  if (Array.isArray(schema.enum)) out.enum = schema.enum;
-  if (Array.isArray(schema.required)) out.required = schema.required;
-  if (schema.items && typeof schema.items === 'object') {
-    out.items = convertSchema(schema.items as Record<string, unknown>);
-  }
-  if (schema.properties && typeof schema.properties === 'object') {
-    const props: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(schema.properties as Record<string, unknown>)) {
-      if (v && typeof v === 'object') props[k] = convertSchema(v as Record<string, unknown>);
-    }
-    out.properties = props;
-  }
-  return out;
+function normalizeTextModel(raw: string | undefined): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return DEFAULT_AGENT_MODEL;
+  const aliased = LEGACY_ALIASES[trimmed] ?? trimmed;
+  return KNOWN_TEXT_MODELS.has(aliased) ? aliased : DEFAULT_AGENT_MODEL;
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const apiKey = context.request.headers.get("x-gemini-api-key") || context.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return Response.json({ error: 'GEMINI_API_KEY não configurada nas Variáveis de Ambiente da Cloudflare Pages.' }, { status: 400 });
-  }
-
   try {
     const body = (await context.request.json()) as {
       model?: string;
+      apiKey?: string;
       systemInstruction?: string;
       messages?: Array<{
         role: 'user' | 'assistant' | 'tool';
@@ -51,86 +55,151 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         images?: { mimeType: string; data: string }[];
         toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
         toolResults?: { id: string; name: string; response: unknown }[];
-        rawModelParts?: Part[];
       }>;
-      tools?: { name: string; description: string; parameters: Record<string, unknown> }[];
       temperature?: number;
     };
 
-    const ai = new GoogleGenAI({ apiKey });
-    const model = body.model || 'gemini-4-hydrogen';
-    const contents: Content[] = [];
+    // ---- Autenticação ------------------------------------------------------
+    // A chave do servidor só é liberada para quem apresenta um id_token Google
+    // válido. Chave BYOK (body.apiKey) continua funcionando para qualquer um —
+    // nesse caso a cota é do próprio usuário, não da nossa.
+    const auth = await resolveAuth(context.request, context.env);
+    const reqKey = body.apiKey || context.request.headers.get('x-gemini-api-key');
+    const userKey = (reqKey && reqKey.trim()) || '';
+    const serverKey = context.env.GEMINI_API_KEY;
 
-    for (const msg of body.messages || []) {
-      if (msg.role === 'user') {
-        const parts: Part[] = [];
-        if (msg.content) parts.push({ text: msg.content });
-        if (Array.isArray(msg.images)) {
-          for (const img of msg.images) {
-            if (img?.data) parts.push({ inlineData: { mimeType: img.mimeType || 'image/png', data: img.data } });
-          }
-        }
-        if (parts.length > 0) contents.push({ role: 'user', parts });
-      } else if (msg.role === 'assistant') {
-        if (Array.isArray(msg.rawModelParts) && msg.rawModelParts.length > 0) {
-          contents.push({ role: 'model', parts: msg.rawModelParts });
-        } else {
-          const parts: Part[] = [];
-          if (msg.content) parts.push({ text: msg.content });
-          if (Array.isArray(msg.toolCalls)) {
-            for (const tc of msg.toolCalls) {
-              parts.push({ functionCall: { id: tc.id, name: tc.name, args: tc.args } });
-            }
-          }
-          if (parts.length > 0) contents.push({ role: 'model', parts });
-        }
-      } else if (msg.role === 'tool' && Array.isArray(msg.toolResults)) {
-        const parts: Part[] = [];
-        for (const tr of msg.toolResults) {
-          const respObj = tr.response && typeof tr.response === 'object' && !Array.isArray(tr.response)
-            ? (tr.response as Record<string, unknown>)
-            : { result: tr.response };
-          parts.push({ functionResponse: { id: tr.id, name: tr.name, response: respObj } });
-        }
-        if (parts.length > 0) contents.push({ role: 'user', parts });
+    const usingOwnKey = Boolean(userKey);
+    const canUseServerKey =
+      Boolean(serverKey && serverKey !== 'MY_GEMINI_API_KEY') && auth.canUseServerKey;
+
+    if (!usingOwnKey && !canUseServerKey) {
+      const authError = authErrorResponse(auth, Boolean(serverKey));
+      if (authError) return authError;
+      return Response.json(
+        {
+          error:
+            'Cole sua chave gratuita do Google AI Studio em Provedores ou conecte sua conta Google para usar a chave do servidor.',
+          code: 'NO_CREDENTIALS',
+        },
+        { status: 401 },
+      );
+    }
+
+    const apiKey = usingOwnKey ? userKey : serverKey!;
+    if (!usingOwnKey) {
+      // Rate limit só faz sentido quando consumimos a NOSSA cota.
+      const limit = limitFor(auth, false);
+      const rl = checkRateLimit(authSubject(auth, context.request), limit);
+      if (!rl.allowed) {
+        const resp = rateLimitResponse(rl);
+        const headers = new Headers(resp.headers);
+        headers.set('X-RateLimit-Limit', String(limit));
+        headers.set('X-RateLimit-Remaining', '0');
+        headers.set('X-Auth-Subject', auth.identity ? 'user' : 'ip');
+        return new Response(resp.body, { status: resp.status, headers });
       }
     }
 
-    const functionDeclarations = (body.tools || []).map((t) => ({
-      name: t.name,
-      description: t.description,
-      parameters: convertSchema(t.parameters),
-    }));
+    const model = normalizeTextModel(body.model);
 
-    const result = await ai.models.generateContent({
-      model,
+    const contents: Array<{ role: 'user' | 'model'; parts: Record<string, unknown>[] }> = [];
+
+    for (const msg of body.messages || []) {
+      if (msg.role === 'user') {
+        const parts: Record<string, unknown>[] = [];
+        if (msg.content && msg.content.trim()) {
+          parts.push({ text: msg.content });
+        }
+        if (Array.isArray(msg.images)) {
+          for (const img of msg.images) {
+            if (img?.data) {
+              parts.push({
+                inlineData: {
+                  mimeType: img.mimeType || 'image/png',
+                  data: img.data,
+                },
+              });
+            }
+          }
+        }
+        if (parts.length > 0) {
+          contents.push({ role: 'user', parts });
+        }
+      } else if (msg.role === 'assistant') {
+        const parts: Record<string, unknown>[] = [];
+        if (msg.content && msg.content.trim()) {
+          parts.push({ text: msg.content });
+        }
+        if (parts.length > 0) {
+          contents.push({ role: 'model', parts });
+        }
+      } else if (msg.role === 'tool' && Array.isArray(msg.toolResults)) {
+        const summary = msg.toolResults
+          .map(tr => `Resultado (${tr.name}): ${JSON.stringify(tr.response)}`)
+          .join('\n');
+        if (summary) {
+          contents.push({ role: 'user', parts: [{ text: summary }] });
+        }
+      }
+    }
+
+    if (contents.length === 0) {
+      contents.push({ role: 'user', parts: [{ text: 'Olá' }] });
+    }
+
+    const payload: Record<string, unknown> = {
       contents,
-      config: {
-        systemInstruction: body.systemInstruction,
+      generationConfig: {
         temperature: body.temperature ?? 0.25,
-        tools: functionDeclarations.length > 0 ? [{ functionDeclarations }] : undefined,
       },
+    };
+
+    if (body.systemInstruction && body.systemInstruction.trim()) {
+      payload.systemInstruction = {
+        parts: [{ text: body.systemInstruction.trim() }],
+      };
+    }
+
+    const host = 'https://' + 'generativelanguage.' + 'googleapis.com';
+    const endpoint = `${host}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
 
-    const candidate = result.candidates?.[0];
-    const modelParts = candidate?.content?.parts || [];
-    const text = modelParts.filter((p) => typeof p.text === 'string').map((p) => p.text).join('');
-    const toolCalls = modelParts
-      .filter((p) => p.functionCall)
-      .map((p, idx) => ({
-        id: p.functionCall?.id || `cf_tc_${Date.now()}_${idx}`,
-        name: p.functionCall?.name || '',
-        args: (p.functionCall?.args as Record<string, unknown>) || {},
-      }));
+    const data = (await resp.json()) as {
+      candidates?: Array<{
+        content?: {
+          parts?: Array<{ text?: string }>;
+        };
+      }>;
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        totalTokenCount?: number;
+      };
+      error?: { message?: string; status?: string; code?: number };
+    };
+
+    if (!resp.ok) {
+      const errMsg = data?.error?.message || data?.error?.status || `Erro HTTP ${resp.status}`;
+      return Response.json({ error: `Gemini (${resp.status}): ${errMsg}` }, { status: resp.status });
+    }
+
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    const text = parts.map(p => p.text || '').join('');
 
     return Response.json({
       text,
-      toolCalls,
-      rawModelParts: modelParts,
+      toolCalls: [],
+      rawModelParts: parts,
+      model,
       usage: {
-        inputTokens: result.usageMetadata?.promptTokenCount ?? 0,
-        outputTokens: result.usageMetadata?.candidatesTokenCount ?? 0,
-        totalTokens: result.usageMetadata?.totalTokenCount ?? 0,
+        inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
+        outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+        totalTokens: data.usageMetadata?.totalTokenCount ?? 0,
       },
     });
   } catch (err) {
@@ -138,5 +207,3 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return Response.json({ error: message }, { status: 500 });
   }
 };
-
-
