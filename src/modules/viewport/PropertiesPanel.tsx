@@ -8,10 +8,19 @@ import {
   History,
   Trash2,
   Plus,
+  RotateCcw,
 } from 'lucide-react';
 import { useProjectStore, getActiveScene } from '../../store/projectStore';
 import type { ModifierType } from '../../store/types';
-import { Slider, Select, SectionHeader, Button, CinemaRow, Toggle } from '../../components/ui';
+import {
+  Slider,
+  Select,
+  Button,
+  CinemaRow,
+  Toggle,
+  SectionHeader,
+  AxisGrid,
+} from '../../components/ui';
 import { RiggingSection } from '../animation/RiggingSection';
 
 const RAD2DEG = 180 / Math.PI;

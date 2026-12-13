@@ -21,6 +21,7 @@ import {
   Check,
   ExternalLink,
   Minimize2,
+  PanelLeftClose,
   X,
   CheckCircle2,
   AlertCircle,
@@ -28,6 +29,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { useProjectStore, getActiveScene, makeUuid } from '../../store/projectStore';
+import { TEXT_MODEL_OPTIONS } from '../../config/geminiModels';
 import { useChatStore } from '../../store/chatStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { runMixieTurn, abortActiveMixieTurn, resolvePendingAskUser } from '../agent/agentLoop';
@@ -122,9 +124,20 @@ const ToolStepPill: React.FC<{ step: ToolStep }> = ({ step }) => {
 interface MixieChatPanelProps {
   onOpenRules: () => void;
   onOpenLlmSettings: () => void;
+  /** Só no modo flutuante: permite arrastar pelo cabeçalho. */
+  draggable?: boolean;
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
+  /** Recolhe o painel (mantém estado, libera espaço). */
+  onMinimize?: () => void;
 }
 
-export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({ onOpenRules, onOpenLlmSettings }) => {
+export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({
+  onOpenRules,
+  onOpenLlmSettings,
+  draggable = false,
+  onPointerDown,
+  onMinimize,
+}) => {
   const project = useProjectStore(s => s.project);
   const scene = getActiveScene(project);
   const agentBuildMode = useProjectStore(s => s.agentBuildMode);
@@ -258,28 +271,55 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({ onOpenRules, onO
         }
         handleAttachFiles(e.dataTransfer.files);
       }}
-      className="flex flex-col h-full bg-[#161617]/95 text-[#F2F2F2]"
+      className="flex flex-col h-full bg-[#18181B] text-[#F4F4F5]"
     >
-      {/* Header */}
-      <div className="px-3 py-2 border-b border-[#414141]/45 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-[6px] bg-[#4169E1]/20 border border-[#4169E1]/40 flex items-center justify-center shrink-0">
-            <Sparkles className="w-3.5 h-3.5 text-[#4169E1]" />
+      {/*
+       * CABEÇALHO ÚNICO (36px). Antes existiam DUAS barras seguidas: a da
+       * janela flutuante (App) e esta. Agora titulo + status + contexto + ações
+       * vivem num só lugar. O arrasto só existe no modo flutuante (`draggable`).
+       */}
+      <div
+        className={`h-9 px-2.5 border-b border-[#27272A] flex items-center justify-between gap-2 shrink-0 bg-[#121214] ${
+          draggable ? 'cursor-move' : ''
+        }`}
+        onPointerDown={e => {
+          if (!draggable || !onPointerDown) return;
+          if ((e.target as HTMLElement).closest('button')) return;
+          onPointerDown(e);
+        }}
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="w-5 h-5 rounded-[5px] bg-[#4169E1]/20 border border-[#4169E1]/40 flex items-center justify-center shrink-0">
+            <Sparkles className="w-3 h-3 text-[#4169E1]" />
           </div>
-          <div className="min-w-0">
-            <div className="text-xs font-semibold truncate">Agente Nexus</div>
-            <div className="text-[10px] text-[#8A8A8A] truncate font-mono">
-              {scene.isAgentLane ? `Lane: ${scene.name}` : `Cena: ${scene.name}`}
-            </div>
-          </div>
+          <span className="text-xs font-semibold truncate">Agente Nexus</span>
+          <span
+            className="hidden lg:inline text-[10px] text-[#71717A] font-mono truncate max-w-[140px]"
+            title={scene.isAgentLane ? `Lane: ${scene.name}` : `Cena: ${scene.name}`}
+          >
+            {scene.isAgentLane ? `Lane: ${scene.name}` : `Cena: ${scene.name}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setAgentBuildMode(agentBuildMode === 'sandbox' ? 'scene-build' : 'sandbox')}
+            title="Alternar modo: Sandbox (ensaio) ↔ Scene-Build (escreve na cena)"
+            className={`px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide cursor-pointer ${
+              agentBuildMode === 'sandbox'
+                ? 'bg-[#2563EB]/20 text-[#93C5FD] border border-[#2563EB]/40'
+                : 'bg-[#E0A93B]/20 text-[#E0A93B] border border-[#E0A93B]/40'
+            }`}
+          >
+            {agentBuildMode === 'sandbox' ? 'Sandbox' : 'Scene-Build'}
+          </button>
         </div>
 
-        <div className="flex items-center gap-0.5">
-          <IconButton
-            active={historyOpen}
-            onClick={() => setHistoryOpen(h => !h)}
-            label="Histórico de conversas"
-          >
+        <div className="flex items-center gap-0.5 shrink-0">
+          {scene.isAgentLane && (
+            <Button size="xs" variant="primary" onClick={() => mergeAgentLane(scene.id)}>
+              Mesclar Lane
+            </Button>
+          )}
+          <IconButton active={historyOpen} onClick={() => setHistoryOpen(h => !h)} label="Histórico de conversas">
             <History className="w-3.5 h-3.5" />
           </IconButton>
           <IconButton onClick={onOpenRules} label="Regras personalizadas">
@@ -287,46 +327,17 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({ onOpenRules, onO
           </IconButton>
           <IconButton
             onClick={() => updateLayout({ mixieFloating: !layout.mixieFloating })}
-            label={layout.mixieFloating ? 'Acoplar à direita' : 'Destacar janela flutuante'}
+            label={layout.mixieFloating ? 'Acoplar na coluna esquerda' : 'Destacar janela flutuante'}
           >
-            {layout.mixieFloating ? <Minimize2 className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
+            {layout.mixieFloating ? <PanelLeftClose className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
           </IconButton>
-          <IconButton
-            onClick={() => updateLayout({ mixieOpen: false })}
-            label="Fechar painel Agente Nexus"
-          >
+          <IconButton onClick={onMinimize} label="Minimizar Agente Nexus">
+            <Minimize2 className="w-3.5 h-3.5" />
+          </IconButton>
+          <IconButton onClick={() => updateLayout({ mixieOpen: false })} label="Fechar painel Agente Nexus">
             <X className="w-3.5 h-3.5" />
           </IconButton>
         </div>
-      </div>
-
-      {/* Sandbox vs Scene-build Lane Bar */}
-      <div className="px-3 py-1.5 border-b border-[#414141]/35 bg-[#0C0C0D]/60 flex items-center justify-between gap-2 text-[10px]">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setAgentBuildMode('sandbox')}
-            className={`px-2 py-0.5 rounded-full cursor-pointer ${
-              agentBuildMode === 'sandbox' ? 'bg-[#4169E1]/25 text-[#4169E1] border border-[#4169E1]/40' : 'text-[#8A8A8A]'
-            }`}
-          >
-            Sandbox
-          </button>
-          <button
-            type="button"
-            onClick={() => setAgentBuildMode('scene-build')}
-            className={`px-2 py-0.5 rounded-full cursor-pointer ${
-              agentBuildMode === 'scene-build' ? 'bg-[#E0A93B]/20 text-[#E0A93B] border border-[#E0A93B]/40' : 'text-[#8A8A8A]'
-            }`}
-          >
-            Scene-build (Lane)
-          </button>
-        </div>
-        {scene.isAgentLane && (
-          <Button size="xs" variant="primary" onClick={() => mergeAgentLane(scene.id)}>
-            Mesclar Lane
-          </Button>
-        )}
       </div>
 
       {/* Conversation History Drawer */}
@@ -400,18 +411,23 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({ onOpenRules, onO
       {/* Message Stream */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
         {currentSession.messages.length === 0 ? (
-          <div className="py-6 space-y-3">
-            <div className="p-3 rounded-[10px] bg-[#0C0C0D] border border-[#414141]/45 text-[#BDBDBD] leading-relaxed">
-              Sou o <strong className="text-[#F2F2F2]">Agente Nexus</strong>. Posso inspecionar a cena, modelar hierarquias 3D, ajustar materiais PBR, luzes e verificar o viewport visualmente.
+          <div className="py-4 space-y-2.5">
+            <div className="p-3 rounded-[10px] bg-[#0C0C0D] border border-[#27272A] text-[#A1A1AA] leading-relaxed">
+              Sou o <strong className="text-[#F4F4F5]">Agente Nexus</strong>. Posso inspecionar a cena,
+              modelar hierarquias 3D, ajustar materiais PBR, luzes e verificar o viewport visualmente.
             </div>
-            <div className="space-y-1.5">
-              <div className="text-[10px] uppercase tracking-wider text-[#8A8A8A]">Sugestões rápidas</div>
+            {/*
+             * Sugestões em CHIPS horizontais (não 3 cards verticais): não
+             * roubam altura do chat. Quebram linha quando o painel é estreito.
+             */}
+            <div className="flex flex-wrap gap-1.5">
               {SUGGESTIONS.map(sug => (
                 <button
                   key={sug}
                   type="button"
                   onClick={() => handleSend(sug)}
-                  className="w-full text-left px-2.5 py-2 rounded-[8px] bg-[#0C0C0D] hover:bg-[#1E1E21] border border-[#414141]/45 hover:border-[#4169E1]/50 text-[#BDBDBD] hover:text-[#F2F2F2] transition cursor-pointer"
+                  title={sug}
+                  className="max-w-full truncate text-[11px] px-2.5 py-1 rounded-full bg-zinc-800/90 border border-zinc-700/60 hover:border-[#4169E1]/60 hover:text-white text-[#D4D4D8] transition-colors cursor-pointer"
                 >
                   {sug}
                 </button>
@@ -611,11 +627,7 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({ onOpenRules, onO
                 value={llm.textModel}
                 onChange={v => setLlmModels({ textModel: v })}
                 ariaLabel="Modelo Gemini"
-                options={[
-                  { value: 'gemini-4-hydrogen', label: 'Gemini 4 Flash' },
-                  { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Lite' },
-                  { value: 'gemini-4-neon', label: 'Gemini 4 Pro' },
-                ]}
+                options={TEXT_MODEL_OPTIONS.map(m => ({ value: m.id, label: m.label }))}
               />
             ) : (
               <button
@@ -635,3 +647,7 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({ onOpenRules, onO
     </div>
   );
 };
+
+
+
+
