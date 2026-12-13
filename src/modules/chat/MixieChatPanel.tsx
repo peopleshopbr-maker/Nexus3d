@@ -38,7 +38,7 @@ import { IconButton, Button, Select } from '../../components/ui';
 
 const SUGGESTIONS = [
   'Crie uma mesa com 4 pernas e um vaso em cima',
-  'Deixe o Mixar_Core_Cube dourado metálico e adicione uma luz pontual',
+  'Aplique material dourado metálico no objeto selecionado e adicione uma luz pontual',
   'Organize os objetos da cena em coleções e inspecione a vista',
 ];
 
