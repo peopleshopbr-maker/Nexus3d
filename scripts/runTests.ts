@@ -1806,13 +1806,13 @@ function testWorkspaceArchitectureAndShortcuts() {
   // 3. Atalhos Ctrl+1..9 com guarda de input e as 9 abas.
   assert.ok(barSource.includes('isTypingTarget'), 'Atalhos devem ignorar campos de digitação');
   assert.ok(appSource.includes('workspaceForDigit'), 'App deve usar workspaceForDigit para Ctrl+1..9');
-  const shortcuts = Array.from(barSource.matchAll(/shortcut:\s*'(Ctrl\+[1-9])'/g)).map(m => m[1]);
-  assert.equal(shortcuts.length, 9, 'Cada uma das 9 abas deve declarar um atalho Ctrl+1..9');
+  const shortcuts = Array.from(barSource.matchAll(/shortcut:\s*'(Ctrl\+[1-4])'/g)).map(m => m[1]);
+  assert.equal(shortcuts.length, 4, 'Cada uma das 4 abas deve declarar um atalho Ctrl+1..4');
 
   // 4. Rótulos curtos, sem sobreposição funcional.
   const tabLabels = Array.from(barSource.matchAll(/label:\s*'([^']+)'/g)).map(m => m[1]);
   assert.deepEqual(tabLabels, [
-    'Assets', 'Cena', 'UV', 'Texturas', 'Pintura', 'Rigging', 'Câmera', 'Animação', 'LabActions',
+    'Motion Studio', 'Cena', 'Rigging', 'Assets',
   ], 'Rótulos das abas devem ser curtos e sem sobreposição funcional');
   assert.ok(!tabLabels.some(l => l.includes('&')), 'Nenhum rótulo de aba deve concatenar funções com "&"');
 
