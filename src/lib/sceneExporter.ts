@@ -159,11 +159,11 @@ export function buildBlender53PythonScript(scene: Scene): string {
     materials: Object.values(scene.materials || {}).map(m => ({
       id: m.id,
       name: m.name,
-      baseColor: hexToRgba01(m.color || '#cccccc', m.alpha ?? 1),
-      metallic: m.metalness ?? 0,
-      roughness: m.roughness ?? 0.5,
-      emissive: hexToRgba01(m.emissive || '#000000', 1),
-      emissiveIntensity: m.emissiveIntensity ?? 0,
+      baseColor: hexToRgba01(m.pbr?.baseColor || '#cccccc', m.pbr?.opacity ?? 1),
+      metallic: m.pbr?.metalness ?? 0,
+      roughness: m.pbr?.roughness ?? 0.5,
+      emissive: hexToRgba01(m.pbr?.emissive || '#000000', 1),
+      emissiveIntensity: m.pbr?.emissiveIntensity ?? 0,
     })),
     objects: Object.values(scene.objects).map(obj => ({
       id: obj.id,
