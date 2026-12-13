@@ -111,7 +111,7 @@ export const DirectorSpace: React.FC = () => {
   const selectedId = useProjectStore(s => s.selectedId);
   const pushToast = useProjectStore(s => s.pushToast);
 
-  const shots = useMemo(() => (scene.shots && scene.shots.length > 0 ? scene.shots : [createDefaultShot('Nexus Shot 1')]), [scene.shots]);
+  const shots = useMemo(() => (scene.shots && scene.shots.length > 0 ? scene.shots : [createDefaultShot('Motion Shot 1')]), [scene.shots]);
   const activeShot = useMemo(() => shots.find(s => s.id === scene.activeShotId) || shots[0], [shots, scene.activeShotId]);
   const timelineFrame = useProjectStore(s => s.timelineFrame);
   const riggedObjects = useMemo(

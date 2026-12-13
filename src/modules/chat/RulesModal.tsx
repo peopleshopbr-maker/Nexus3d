@@ -24,8 +24,8 @@ export const RulesModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Regras do Agente Nexus"
-      subtitle="Instruções personalizadas injetadas no prompt de sistema do Agente Nexus."
+      title="Regras do Assistente Motion"
+      subtitle="Instruções personalizadas injetadas no prompt de sistema do Assistente Motion."
       footer={<Button variant="primary" onClick={onClose}>Fechar</Button>}
     >
       <div className="space-y-4 text-xs">

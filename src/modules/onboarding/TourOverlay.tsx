@@ -12,8 +12,8 @@ const TOUR_STEPS = [
     body: 'À esquerda você organiza coleções, arrasta objetos para criar hierarquias pai/filho, edita materiais PBR, modificadores e histórico de operações.',
   },
   {
-    title: '3. Agente Nexus com Function Calling',
-    body: 'À direita, peça ao Agente Nexus para modelar hierarquias ("crie uma mesa com 4 pernas e um vaso"), ajustar iluminação ou rabisque na tela com o botão Caneta!',
+    title: '3. Assistente Motion com Function Calling',
+    body: 'À direita, peça ao Assistente Motion para modelar hierarquias ("crie uma mesa com 4 pernas e um vaso"), ajustar iluminação ou rabisque na tela com o botão Caneta!',
   },
   {
     title: '4. Multi-Cenas, Lanes e Persistência',
@@ -29,7 +29,7 @@ export const TourOverlay: React.FC<{ isOpen: boolean; onClose: () => void }> = (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Tour Guiado • Nexus3D"
+      title="Tour Guiado • Motion Studio"
       subtitle={`Passo ${step + 1} de ${TOUR_STEPS.length}`}
       maxWidth="max-w-md"
       footer={

@@ -1,5 +1,5 @@
 {
-  "name": "Nexus3D Studio",
+  "name": "Motion Studio",
   "description": "Unified Blender 5.3+ 3D modeling, rigging, PBR texture painting, LabActions animation & MoGraph pipeline.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

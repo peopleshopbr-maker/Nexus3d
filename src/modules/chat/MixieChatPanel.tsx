@@ -292,7 +292,7 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({
           <div className="w-5 h-5 rounded-[5px] bg-[#4169E1]/20 border border-[#4169E1]/40 flex items-center justify-center shrink-0">
             <Sparkles className="w-3 h-3 text-[#4169E1]" />
           </div>
-          <span className="text-xs font-semibold truncate">Agente Nexus</span>
+          <span className="text-xs font-semibold truncate">Assistente Motion</span>
           <span
             className="hidden lg:inline text-[10px] text-[#71717A] font-mono truncate max-w-[140px]"
             title={scene.isAgentLane ? `Lane: ${scene.name}` : `Cena: ${scene.name}`}
@@ -331,10 +331,10 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({
           >
             {layout.mixieFloating ? <PanelLeftClose className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
           </IconButton>
-          <IconButton onClick={onMinimize} label="Minimizar Agente Nexus">
+          <IconButton onClick={onMinimize} label="Minimizar Assistente Motion">
             <Minimize2 className="w-3.5 h-3.5" />
           </IconButton>
-          <IconButton onClick={() => updateLayout({ mixieOpen: false })} label="Fechar painel Agente Nexus">
+          <IconButton onClick={() => updateLayout({ mixieOpen: false })} label="Fechar painel Assistente Motion">
             <X className="w-3.5 h-3.5" />
           </IconButton>
         </div>
@@ -413,7 +413,7 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({
         {currentSession.messages.length === 0 ? (
           <div className="py-4 space-y-2.5">
             <div className="p-3 rounded-[10px] bg-[#0C0C0D] border border-[#27272A] text-[#A1A1AA] leading-relaxed">
-              Sou o <strong className="text-[#F4F4F5]">Agente Nexus</strong>. Posso inspecionar a cena,
+              Sou o <strong className="text-[#F4F4F5]">Assistente Motion</strong>. Posso inspecionar a cena,
               modelar hierarquias 3D, ajustar materiais PBR, luzes e verificar o viewport visualmente.
             </div>
             {/*
@@ -570,8 +570,8 @@ export const MixieChatPanel: React.FC<MixieChatPanelProps> = ({
             rows={2}
             placeholder={
               isRunning
-                ? 'Envie uma interjeição para o Agente Nexus no próximo passo...'
-                : 'Peça ao Agente Nexus (Enter envia, Shift+Enter quebra linha)...'
+                ? 'Envie uma interjeição para o Assistente Motion no próximo passo...'
+                : 'Peça ao Assistente Motion (Enter envia, Shift+Enter quebra linha)...'
             }
             value={input}
             onChange={e => setInput(e.target.value)}

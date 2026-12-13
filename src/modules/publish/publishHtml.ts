@@ -55,7 +55,7 @@ export async function publishSceneToStandaloneHtml(scene: Scene): Promise<void> 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${safeTitle} — Nexus3D Showcase</title>
+  <title>${safeTitle} — Motion Studio Showcase</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #121212; color: #F2F2F2; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; height: 100vh; }
@@ -76,7 +76,7 @@ export async function publishSceneToStandaloneHtml(scene: Scene): Promise<void> 
 <body>
   <div id="hud">
     <h1>${safeTitle}</h1>
-    <p>Publicado via Nexus3D • Arraste para orbitar • Scroll para zoom</p>
+    <p>Publicado via Motion Studio • Arraste para orbitar • Scroll para zoom</p>
   </div>
   <div id="canvas-wrap"></div>
   <script type="module">

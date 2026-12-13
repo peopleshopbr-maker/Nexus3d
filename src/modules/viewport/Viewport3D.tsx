@@ -1869,7 +1869,7 @@ const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, 
     });
     clearInk();
     setInkActive(false);
-    pushToast('success', 'Rabisco anexado', 'Anotação enviada para o contexto do Agente Nexus.');
+    pushToast('success', 'Rabisco anexado', 'Anotação enviada para o contexto do Assistente Motion.');
   };
 
   const importModelFile = async (file: File) => {
@@ -2237,7 +2237,7 @@ const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, 
             <IconButton
               active={inkActive}
               onClick={() => setInkActive(v => !v)}
-              label="Rabiscar sobre viewport para o Agente Nexus"
+              label="Rabiscar sobre viewport para o Assistente Motion"
             >
               <Pencil className="w-4 h-4" />
             </IconButton>
@@ -2331,7 +2331,7 @@ const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, 
               </button>
               <Button size="xs" variant="primary" onClick={sendInkToMixie}>
                 <Check className="w-3 h-3" />
-                <span>Enviar p/ Nexus</span>
+                <span>Enviar p/ Assistente</span>
               </Button>
             </div>
           </>

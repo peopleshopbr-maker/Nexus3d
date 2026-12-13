@@ -45,15 +45,15 @@ export const SplashScreenModal: React.FC<SplashScreenModalProps> = ({
           <div className="flex items-center gap-3">
             <NexusLogo size={36} className="shrink-0 shadow-lg shadow-black/50" />
             <div>
-              <div className="text-base font-extrabold tracking-tight">Nexus3D</div>
+              <div className="text-base font-extrabold tracking-tight">Motion Studio</div>
               <div className="text-[11px] text-[#6B8EFF] font-mono">Blender 5.3.0 LTS Compatible</div>
             </div>
           </div>
 
           <div className="text-[11px] text-[#BDBDBD]">
             {isPt
-              ? 'Overlay 3D Open-Source • RTX 3050 CUDA/OptiX • Agente Nexus'
-              : 'Open-Source 3D Overlay • RTX 3050 CUDA/OptiX • Nexus AI Agent'}
+              ? 'Overlay 3D Open-Source • RTX 3050 CUDA/OptiX • Assistente Motion'
+              : 'Open-Source 3D Overlay • RTX 3050 CUDA/OptiX • Motion AI Assistant'}
           </div>
         </div>
 
@@ -73,7 +73,7 @@ export const SplashScreenModal: React.FC<SplashScreenModalProps> = ({
             <Box className="w-4 h-4 text-[#4169E1]" />
             <div>
               <div className="font-medium">{isPt ? 'Cena 3D Geral' : 'General 3D Scene'}</div>
-              <div className="text-[10px] text-[#8A8A8A]">Viewport 3D + Outliner + Agente Nexus</div>
+              <div className="text-[10px] text-[#8A8A8A]">Viewport 3D + Outliner + Assistente Motion</div>
             </div>
           </button>
 

@@ -28,8 +28,8 @@ export function buildMixieSystemPrompt(
 
   return [
     isPt
-      ? 'Você é o **Agente Nexus**, o assistente 3D especialista integrado ao **Nexus3D** (editor 3D estilo Blender 5.3+ no navegador).'
-      : 'You are **Nexus Agent**, the specialist 3D AI agent inside **Nexus3D** (a Blender 5.3+ browser 3D studio).',
+      ? 'Você é o **Assistente Motion**, o assistente 3D especialista integrado ao **Nexus3D** (editor 3D estilo Blender 5.3+ no navegador).'
+      : 'You are **Motion Assistant**, the specialist 3D AI agent inside **Nexus3D** (a Blender 5.3+ browser 3D studio).',
     '',
     '### Contexto Automático do Pipeline:',
     `- Aba ativa neste momento: **${SPACE_CONTEXT_LABELS[activeSpace] || activeSpace}**`,

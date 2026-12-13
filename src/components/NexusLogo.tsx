@@ -16,7 +16,7 @@ export const NexusLogo: React.FC<NexusLogoProps> = ({ size = 24, className = '' 
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={className}
-    aria-label="Nexus3D Logo"
+    aria-label="Motion Studio Logo"
   >
     <rect width="100" height="100" rx="22" fill="#09090B" />
     <rect x="1.5" y="1.5" width="97" height="97" rx="20.5" stroke="#4169E1" strokeOpacity="0.45" strokeWidth="3" />

@@ -179,7 +179,7 @@ export function App() {
   const VIEWPORT_VISIBLE_SPACES: ReadonlySet<string> = new Set<SpaceTab>(['cena', 'uv', 'textures']);
 
   // --- Atalhos de workspace: Ctrl+1 … Ctrl+9 -------------------------------
-  // Guarda de input obrigatória: digitar "1" no chat do Agente Nexus ou em campo
+  // Guarda de input obrigatória: digitar "1" no chat do Assistente Motion ou em campo
   // numérico nunca deve trocar de aba. Ignora também Alt/Ctrl+Shift e combos
   // já usados pelo app (Ctrl+Z, Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+A, Ctrl+D, Ctrl+K).
   useEffect(() => {
@@ -397,7 +397,7 @@ export function App() {
   const exportDiagnostics = useCallback(() => {
     const st = useProjectStore.getState();
     const diag = {
-      app: 'Nexus3D / Blender 5.3 Pipeline Studio',
+      app: 'Motion Studio / Blender 5.3 Pipeline',
       timestamp: new Date().toISOString(),
       activeSpace: useSettingsStore.getState().layout.activeSpace,
       sceneSummary: {
@@ -761,7 +761,7 @@ export function App() {
     { id: 'redo', label: 'Refazer', shortcut: 'Ctrl+Shift+Z', action: redo },
     { id: 'prefs', label: 'Preferências de Interface (Blender 5.3)', shortcut: 'Ctrl+,', action: () => setPrefsOpen(true) },
     { id: 'llm', label: 'Provedores de IA & Modelos (BYOK)', action: () => setLlmModalOpen(true) },
-    { id: 'rules', label: 'Editar Regras do Agente Nexus', action: () => setRulesOpen(true) },
+    { id: 'rules', label: 'Editar Regras do Assistente Motion', action: () => setRulesOpen(true) },
     { id: 'diag', label: 'Exportar Log de Diagnóstico', action: exportDiagnostics },
     { id: 'tour', label: 'Iniciar Tour Guiado', action: () => setTourOpen(true) },
   ];
@@ -780,7 +780,7 @@ export function App() {
               <NexusLogo className="w-4 h-4 text-[#4EC9D3]" />
             </span>
             <span className="flex flex-col items-start leading-none">
-              <span className="text-[13px] font-bold">Nexus3D</span>
+              <span className="text-[13px] font-bold">Motion Studio</span>
               <span className="text-[8px] font-medium text-[#8793A4]">Blender 5.3+ • AL3D</span>
             </span>
           </button>
@@ -976,7 +976,7 @@ export function App() {
         {/*
          * Ações à direita: UM primário (Exportar Blender 5.3), o resto discreto.
          * O seletor/badge de modelo de IA foi REMOVIDO da Topbar: status e
-         * escolha do modelo vivem só no cabeçalho do Agente Nexus.
+         * escolha do modelo vivem só no cabeçalho do Assistente Motion.
          */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -1159,7 +1159,7 @@ export function App() {
         </div>
 
         {/*
-         * Agente Nexus — ACOPLADO por padrão na coluna esquerda, abaixo do
+         * Assistente Motion — ACOPLADO por padrão na coluna esquerda, abaixo do
          * Outliner (50/50), com divisor redimensionável. Em Flutuante vira
          * janela arrastável (`position:absolute`). A Viewport principal
          * continua recebendo 100% da área central quando acoplado.
@@ -1177,7 +1177,7 @@ export function App() {
             <div
               role="separator"
               aria-orientation="vertical"
-              title="Arrastar para redimensionar o Agente Nexus"
+              title="Arrastar para redimensionar o Assistente Motion"
               onPointerDown={e => {
                 resizingMixieRef.current = { startX: e.clientX, startW: layout.mixieDockWidth };
               }}
@@ -1219,10 +1219,10 @@ export function App() {
           <button
             type="button"
             onClick={() => updateLayout({ mixieOpen: true })}
-            title="Abrir Agente Nexus"
+            title="Abrir Assistente Motion"
             className="absolute bottom-3 right-3 z-30 h-9 px-3 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-xl cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" /> Agente Nexus
+            <Sparkles className="w-3.5 h-3.5" /> Assistente Motion
           </button>
         )}
       </div>

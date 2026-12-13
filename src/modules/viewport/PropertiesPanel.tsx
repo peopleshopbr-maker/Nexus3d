@@ -417,7 +417,7 @@ export const PropertiesPanel: React.FC = () => {
         {subTab === 'history' && (
           <div className="space-y-1.5">
             <div className="text-[11px] text-[#8A8A8A] mb-2">
-              Clique em uma etapa para restaurar o estado anterior da cena (Ctrl+Z desfaz o turno inteiro do Agente Nexus).
+              Clique em uma etapa para restaurar o estado anterior da cena (Ctrl+Z desfaz o turno inteiro do Assistente Motion).
             </div>
             {undoStack.length === 0 ? (
               <div className="text-[#5E5E5E] text-center py-6">Nenhuma operação registrada ainda.</div>
@@ -432,7 +432,7 @@ export const PropertiesPanel: React.FC = () => {
                   <div className="min-w-0">
                     <div className="text-xs text-[#F2F2F2] truncate">{entry.label}</div>
                     <div className="text-[10px] text-[#8A8A8A] font-mono">
-                      {entry.source === 'agent' ? 'Agente Nexus' : 'Manual'} • {entry.timestamp}
+                      {entry.source === 'agent' ? 'Assistente Motion' : 'Manual'} • {entry.timestamp}
                     </div>
                   </div>
                 </button>

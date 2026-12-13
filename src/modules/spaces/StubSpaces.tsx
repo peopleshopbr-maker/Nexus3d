@@ -179,7 +179,7 @@ export const CodebaseSpace: React.FC = () => (
   <div className="flex-1 bg-[#121212] p-6 overflow-y-auto">
     <div className="max-w-4xl mx-auto space-y-4">
       <h1 className="text-base font-semibold flex items-center gap-2">
-        <FileCode className="w-4 h-4 text-[#4169E1]" /> Nexus3D • Blender 5.3 Overlay & Build
+        <FileCode className="w-4 h-4 text-[#4169E1]" /> Motion Studio • Blender 5.3 Overlay & Build
       </h1>
       <Card className="p-4 space-y-2 text-xs">
         <p className="text-[#BDBDBD]">

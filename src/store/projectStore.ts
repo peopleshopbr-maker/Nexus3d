@@ -277,7 +277,7 @@ export function createDefaultScene(name = 'Cena Principal', id = 'scene_main'): 
     },
   };
 
-  const shot1 = createDefaultShot('Nexus Shot 1');
+  const shot1 = createDefaultShot('Motion Shot 1');
 
   return {
     id,
@@ -315,7 +315,7 @@ export function createInitialProject(): Project {
   const defaultScene = createDefaultScene();
   return {
     id: 'proj_mixar_default',
-    name: 'Nexus3D Studio Project',
+    name: 'Motion Studio Project',
     version: '1.0.0',
     scenes: [defaultScene],
     activeSceneId: defaultScene.id,
@@ -766,7 +766,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
           return {
             ...sc,
             materials: migratedMaterials,
-            shots: sc.shots && sc.shots.length > 0 ? sc.shots : [createDefaultShot('Nexus Shot 1')],
+            shots: sc.shots && sc.shots.length > 0 ? sc.shots : [createDefaultShot('Motion Shot 1')],
             activeShotId: sc.activeShotId || sc.shots?.[0]?.id,
             animation: sc.animation || {
               fps: 24,
@@ -801,7 +801,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     set({ hydrated: true });
   },
 
-  newProject: (name = 'Novo Projeto Nexus3D') => {
+  newProject: (name = 'Novo Projeto Motion Studio') => {
     const fresh = createInitialProject();
     fresh.name = name;
     const active = getActiveScene(fresh);

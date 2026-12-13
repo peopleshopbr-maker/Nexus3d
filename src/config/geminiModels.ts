@@ -40,7 +40,7 @@ export const GEMINI_MODELS: readonly GeminiModelCatalogEntry[] = [
 
   // ---- Imagem ---------------------------------------------------------------
   { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash-Lite Image (Nano Banana 2 Lite)', role: 'image', tier: 'paid', default: true },
-  { id: 'gemini-nano-banana-3', label: 'Nano Banana 3 (Nexus)', role: 'image', tier: 'paid' },
+  { id: 'gemini-nano-banana-3', label: 'Nano Banana 3 (Motion)', role: 'image', tier: 'paid' },
   { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1', role: 'image', tier: 'paid' },
   { id: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image (Nano Banana 2)', role: 'image', tier: 'paid' },
   /** Alternativa sem chave/billing usada por providers.ts quando não há BYOK. */

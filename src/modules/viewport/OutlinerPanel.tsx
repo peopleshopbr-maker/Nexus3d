@@ -98,7 +98,7 @@ export const OutlinerPanel: React.FC = () => {
           <div className="flex items-center gap-0.5 opacity-65 group-hover:opacity-100">
             <button
               type="button"
-              title="Anexar objeto ao chat do Agente Nexus"
+              title="Anexar objeto ao chat do Assistente Motion"
               onClick={e => {
                 e.stopPropagation();
                 addAttachment({ id: makeUuid(), kind: 'object', label: obj.name, objectId: obj.id });
