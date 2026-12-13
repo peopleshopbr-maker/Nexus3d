@@ -42,7 +42,7 @@ proibido no bundle.
    diff e mantidos; este arquivo criado.
 
 Critério de UI na F1: nenhum comportamento visual alterado além do já entregue na F0
-(aba Animação/Theatre). O baseline visual de 22 snapshots não foi recapturado (fica para a F7).
+(aba Animação/Theatre). O baseline visual legado foi substituído e validado na F7 (27 capturas); ver o resultado acima e `docs/PENDING_FIXES.md` §2.
 
 ## Plano F2–F7 (resumo; detalhe no briefing original)
 
@@ -58,8 +58,7 @@ Critério de UI na F1: nenhum comportamento visual alterado além do já entregu
 - **F6 Segurança/performance:** dispose de recursos Three.js, perda de contexto WebGL, workers,
   WASM; revisão BYOK/endpoint LLM (hoje: chave em header sem validação de origem/rate/body size,
   JWK extractable em IndexedDB e fallback plaintext em `cryptoByok.ts`).
-- **F7 Qualidade:** baseline visual expandido (Strips/Graph/Keys/Outliner/Library) e recapturado,
-  CI (lint + test + rig + visual + Blender headless), docs/fluxograma atualizados.
+- **F7 Qualidade — concluída (2026-12-13):** shell visual baseline pós-unificação (27 capturas) recapturado e verificado em duas passadas determinísticas: 27/27 PASS, 0 diffs; `visual:verify` também 27/27 PASS, 0 diffs. Cobertura: nove workspaces, Outliner/Properties/MixieChat/Preferências, viewport em perspectiva/Front/Top/seleção, seis temas e timeline Strips/Graph/Keys. Gate `npm run verify`: G1–G4 PASS (incluindo Blender 5.3 headless). Seletor de tema acessível e persistido; modos da timeline renderizados no workspace Animação e timeline unificada conectada ao projectStore em LabActions. Os detalhes repetíveis ficam em `docs/PENDING_FIXES.md` §2 e `tests/visual-baseline/baseline-manifest.json`.
 
 ## Rollback
 

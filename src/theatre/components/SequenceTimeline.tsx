@@ -36,7 +36,7 @@ export interface SequenceTimelineProps {
   onToggleLoop: () => void;
 }
 
-type TimelineMode = 'dope' | 'graph';
+type TimelineMode = 'strips' | 'dope' | 'graph' | 'keys';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -295,11 +295,29 @@ export const SequenceTimeline: React.FC<SequenceTimelineProps> = ({
           / {formatTimecode(length, fps)} · {fps}fps
         </span>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button size="xs" variant={mode === 'dope' ? 'accent' : 'ghost'} onClick={() => setMode('dope')}>
-            {t('theatre.dopeSheet')}
+          <Button
+            size="xs"
+            variant={mode === 'strips' ? 'accent' : 'ghost'}
+            data-testid="timeline-view-strips"
+            onClick={() => setMode('strips')}
+          >
+            {t('timeline.strips')}
           </Button>
-          <Button size="xs" variant={mode === 'graph' ? 'accent' : 'ghost'} onClick={() => setMode('graph')}>
+          <Button
+            size="xs"
+            variant={mode === 'graph' ? 'accent' : 'ghost'}
+            data-testid="timeline-view-graph"
+            onClick={() => setMode('graph')}
+          >
             {t('theatre.graphEditor')}
+          </Button>
+          <Button
+            size="xs"
+            variant={mode === 'dope' ? 'accent' : 'ghost'}
+            data-testid="timeline-view-keys"
+            onClick={() => setMode('dope')}
+          >
+            {t('theatre.dopeSheet')}
           </Button>
         </div>
       </div>
@@ -336,8 +354,54 @@ export const SequenceTimeline: React.FC<SequenceTimelineProps> = ({
       </div>
 
       {/* Corpo */}
-      {mode === 'dope' ? (
-        <div className="flex flex-1 min-h-0 overflow-y-auto">
+      {mode === 'strips' ? (
+        <div className="flex flex-1 min-h-0 overflow-y-auto" data-testid="timeline-mode-strips">
+          <div className="w-44 shrink-0 border-r border-[#263140]">
+            <div className="h-7 px-2 flex items-center text-[10px] font-semibold text-[#8793A4] border-b border-[#263140]">
+              {t('timeline.tracks')}
+            </div>
+            {leafPaths.map((path) => (
+              <div
+                key={path}
+                className="h-7 px-2 flex items-center text-[10px] truncate border-b border-[#1B2534] text-[#E7ECF3]"
+                title={path}
+              >
+                {path}
+              </div>
+            ))}
+            {leafPaths.length === 0 && <p className="p-2 text-[10px] text-[#5C6878]">—</p>}
+          </div>
+          <div className="relative flex-1 min-w-0 overflow-hidden">
+            {leafPaths.map((path) => {
+              const keys = (trackByPath.get(path) ?? []).slice().sort((a, b) => a.position - b.position);
+              const first = keys.length > 0 ? Math.min(...keys.map(k => k.position)) : 0;
+              const last = keys.length > 0 ? Math.max(...keys.map(k => k.position)) : 0;
+              const pctNum = (secs: number) => Math.max(0, Math.min(100, (secs / Math.max(length, 1e-6)) * 100));
+              return (
+                <div key={path} className="relative h-7 border-b border-[#1B2534]">
+                  {keys.length > 0 && (
+                    <div
+                      className="absolute top-1 h-5 rounded-[3px] bg-[#4EC9D3]/25 border border-[#4EC9D3]/60 text-[9px] text-[#CFFAFE] px-1.5 flex items-center overflow-hidden whitespace-nowrap"
+                      style={{
+                        left: pctNum(first) + '%',
+                        width: `max(24px, ${Math.max(pctNum(last) - pctNum(first), 0.5)}%)`,
+                      }}
+                      title={`${path} — ${keys.length} keys`}
+                    >
+                      {path}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <div
+              className="absolute inset-y-0 w-px bg-[#F06C71]/70 pointer-events-none"
+              style={{ left: pct(position) }}
+            />
+          </div>
+        </div>
+      ) : mode === 'dope' || mode === 'keys' ? (
+        <div className="flex flex-1 min-h-0 overflow-y-auto" data-testid="timeline-mode-keys">
           <div className="w-44 shrink-0 border-r border-[#263140]">
             {leafPaths.map((path) => (
               <button
@@ -393,7 +457,7 @@ export const SequenceTimeline: React.FC<SequenceTimelineProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex flex-col flex-1 min-h-0">
+        <div className="flex flex-col flex-1 min-h-0" data-testid="timeline-mode-graph">
           <div className="flex-1 min-h-0 p-2">
             {graph && numericTrack && selectedTrack.length > 1 ? (
               <svg

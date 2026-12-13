@@ -49,7 +49,9 @@ import {
   applyFootLockClamp,
   type SkinWeightCache,
 } from '../animation/riggingEngine';
+import { createMoGraphInstancedMesh, updateMoGraphInstancedMesh, type MoGraphClonerConfig, DEFAULT_MOGRAPH_CLONER, type MoGraphEvalContext } from '../../engine/mographEngine';
 import { IconButton, Button } from '../../components/ui';
+import { getActiveSpace } from '../../app/WorkspaceViewportHost';
 
 type AxisConstraint = 'none' | 'x' | 'y' | 'z' | 'yz' | 'xz' | 'xy';
 
@@ -63,7 +65,36 @@ interface ModalTransformSession {
   snapshots: Record<string, ObjectTransform>;
 }
 
-export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, compact = false }) => {
+export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, compact = false }) => (
+  <Viewport3DView isPt={isPt} compact={compact} />
+);
+
+/**
+ * Contexto de workspace para helpers 3D (fonte única: WorkspacesBar).
+ * A Viewport permanece montada; só os overlays mudam por aba.
+ */
+type SpaceId = ReturnType<typeof getActiveSpace>;
+const SPACE_HELPERS_HIDDEN: ReadonlySet<SpaceId> = new Set<SpaceId>(['pintura', 'textures']);
+export function spaceShowsHelpers(): boolean {
+  return !SPACE_HELPERS_HIDDEN.has(getActiveSpace());
+}
+/** `SkeletonHelper`/ossos: visíveis em Cena e Rigging (e onde helpers existem). */
+export function spaceShowsRig(): boolean {
+  const space = getActiveSpace();
+  return space === 'cena' || space === 'rigging';
+}
+/** Frustum da câmera: visível em Cena, Câmera e Rigging. */
+export function spaceShowsCameraGuide(): boolean {
+  const space = getActiveSpace();
+  return space === 'cena' || space === 'camera' || space === 'rigging';
+}
+
+/**
+ * O canvas WebGL vive aqui. Este componente só deve montar UMA vez por
+ * instância — `Viewport3DHost` (em App.tsx) o mantém montado e alterna
+ * `display` por workspace, sem desmontar o renderer/scene/câmera.
+ */
+const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, compact = false }) => {
   const project = useProjectStore(s => s.project);
   const scene = getActiveScene(project);
   const selectedId = useProjectStore(s => s.selectedId);
@@ -156,6 +187,10 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
   const boneOverlayMapRef = useRef<Map<string, THREE.Group>>(new Map());
   const guideOverlayMapRef = useRef<Map<string, THREE.Group>>(new Map());
   const motionTrailRef = useRef<THREE.Line | null>(null);
+
+  // MoGraph Cloner
+  const mographMeshRef = useRef<THREE.InstancedMesh | null>(null);
+  const mographConfigRef = useRef<MoGraphClonerConfig | null>(null);
 
   // Live refs inside listeners & RAF
   const activeToolRef = useRef(activeTool);
@@ -819,6 +854,13 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
     threeScene.add(vAnchor);
     vertexAnchorRef.current = vAnchor;
 
+    // Initialize MoGraph Cloner
+    const initialConfig: MoGraphClonerConfig = sceneRef.current.mographConfig ?? DEFAULT_MOGRAPH_CLONER;
+    mographConfigRef.current = initialConfig;
+    const mographMesh = createMoGraphInstancedMesh(initialConfig);
+    threeScene.add(mographMesh);
+    mographMeshRef.current = mographMesh;
+
     // OrbitControls with Blender MMB Orbit + Shift+MMB Pan + Ctrl+MMB Zoom
     const orbit = new OrbitControls(camera, renderer.domElement);
     orbit.enableDamping = true;
@@ -1040,6 +1082,8 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
     const resizeObserver = new ResizeObserver(() => {
       const w = container.clientWidth;
       const h = container.clientHeight;
+      // Workspace oculto (`display:none`) mede 0×0: NÃO redimensionamos para
+      // não zerar o drawing buffer ao trocar de aba.
       if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -1047,6 +1091,21 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
       renderer.setSize(w, h);
     });
     resizeObserver.observe(container);
+
+    // Ao reexibir um canvas que ficou oculto, o tamanho disponível varia: o
+    // ResizeObserver dispara sozinho, mas forçamos uma sincronização de
+    // layout no próximo frame para evitar viewport esticado no 1º quadro.
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      syncOrthoFrustum();
+      renderer.setSize(w, h);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     let rafId = 0;
     let lastTimeMs = performance.now();
@@ -1100,6 +1159,21 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
         playCursorRef.current = timelineFrameRef.current;
       }
 
+      // Update MoGraph Cloner with deterministic timeline time
+      const mographMesh = mographMeshRef.current;
+      const mographConfig = mographConfigRef.current;
+      if (mographMesh && mographConfig && mographConfig.visible) {
+        const currentFrame = timelineFrameRef.current;
+        const fps = sceneRef.current.animation?.fps || 30;
+        const currentTime = currentFrame / fps;
+        const evalContext: MoGraphEvalContext = {
+          time: currentTime,
+          fps,
+          frame: currentFrame,
+        };
+        updateMoGraphInstancedMesh(mographMesh, mographConfig, evalContext);
+      }
+
       orbit.update();
       renderer.render(threeScene, curCam);
     };
@@ -1108,12 +1182,29 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       gizmo.dispose();
       orbit.dispose();
+
+      // Dispose MoGraph Cloner
+      if (mographMeshRef.current) {
+        const mographMesh = mographMeshRef.current;
+        threeScene.remove(mographMesh);
+        mographMesh.geometry.dispose();
+        if (mographMesh.material instanceof THREE.Material) {
+          mographMesh.material.dispose();
+        } else if (Array.isArray(mographMesh.material)) {
+          mographMesh.material.forEach(m => m.dispose());
+        }
+        if (mographMesh.instanceMatrix) mographMesh.instanceMatrix.dispose();
+        if (mographMesh.instanceColor) mographMesh.instanceColor.dispose();
+        mographMeshRef.current = null;
+      }
+
       if (motionTrailRef.current) {
         motionTrailRef.current.geometry.dispose();
         (motionTrailRef.current.material as THREE.Material).dispose();
@@ -1368,7 +1459,7 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
 
             // Clean, crisp Blender-style armature joint & stick bone overlay
             const boneGrp = new THREE.Group();
-            boneGrp.visible = obj.rig.showBones;
+            boneGrp.visible = obj.rig.showBones && spaceShowsRig();
             boneGrp.renderOrder = 999;
 
             geo.computeBoundingBox();
@@ -1448,17 +1539,22 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
 
         const bulb = new THREE.Mesh(
           new THREE.SphereGeometry(0.18, 10, 10),
-          new THREE.MeshBasicMaterial({ color: lSpec.color, wireframe: true })
+          new THREE.MeshBasicMaterial({ color: lSpec.color, wireframe: true, transparent: true })
         );
+        // Helpers de luz são ocultados em Pintura/Texturas (conteúdo estático).
+        bulb.visible = spaceShowsHelpers();
         group.add(bulb);
         node = group;
       } else if (obj.type === 'CAMERA') {
         const group = new THREE.Group();
         const camIcon = new THREE.Mesh(
           new THREE.ConeGeometry(0.28, 0.5, 4),
-          new THREE.MeshBasicMaterial({ color: '#E0A93B', wireframe: true })
+          new THREE.MeshBasicMaterial({ color: '#E0A93B', wireframe: true, transparent: true })
         );
         camIcon.rotation.x = Math.PI / 2;
+        // Frustum/ícone da câmera é reforçado em Câmera e oculto quando o
+        // workspace é de superfície (Pintura/Texturas).
+        camIcon.visible = spaceShowsHelpers() || spaceShowsCameraGuide();
         group.add(camIcon);
         node = group;
       } else {
@@ -1493,6 +1589,60 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
 
     applyFrameTransformsAndRig(scene, timelineFrameRef.current);
   }, [scene, shadingMode, xrayMode, isolatedIds, applyFrameTransformsAndRig]);
+
+  // MoGraph Cloner config sync effect
+  useEffect(() => {
+    const threeScene = threeSceneRef.current;
+    if (!threeScene) return;
+
+    const newConfig = scene.mographConfig ?? DEFAULT_MOGRAPH_CLONER;
+    const mographMesh = mographMeshRef.current;
+    const oldConfig = mographConfigRef.current;
+
+    // Check if config changed significantly (count, shape, distribution)
+    const needsRecreate = !mographMesh ||
+      !oldConfig ||
+      newConfig.shapeType !== oldConfig.shapeType ||
+      newConfig.distribution !== oldConfig.distribution ||
+      newConfig.gridCount[0] !== oldConfig.gridCount[0] ||
+      newConfig.gridCount[1] !== oldConfig.gridCount[1] ||
+      newConfig.gridCount[2] !== oldConfig.gridCount[2] ||
+      newConfig.linearCount !== oldConfig.linearCount ||
+      newConfig.radialCount !== oldConfig.radialCount ||
+      newConfig.honeycombCountX !== oldConfig.honeycombCountX ||
+      newConfig.honeycombCountY !== oldConfig.honeycombCountY ||
+      JSON.stringify(newConfig.filletPlane) !== JSON.stringify(oldConfig.filletPlane);
+
+    if (needsRecreate) {
+      // Dispose old mesh
+      if (mographMesh) {
+        threeScene.remove(mographMesh);
+        mographMesh.geometry.dispose();
+        if (mographMesh.material instanceof THREE.Material) {
+          mographMesh.material.dispose();
+        } else if (Array.isArray(mographMesh.material)) {
+          mographMesh.material.forEach(m => m.dispose());
+        }
+        if (mographMesh.instanceMatrix) mographMesh.instanceMatrix.dispose();
+        if (mographMesh.instanceColor) mographMesh.instanceColor.dispose();
+      }
+
+      // Create new mesh
+      const newMesh = createMoGraphInstancedMesh(newConfig);
+      threeScene.add(newMesh);
+      mographMeshRef.current = newMesh;
+    } else {
+      // Just update config reference for render loop
+      if (oldConfig) {
+        // Update visibility
+        if (mographMesh) {
+          mographMesh.visible = newConfig.visible;
+        }
+      }
+    }
+
+    mographConfigRef.current = newConfig;
+  }, [scene.mographConfig, scene]);
 
   useEffect(() => {
     applyFrameTransformsAndRig(scene, timelineFrame);
@@ -2100,6 +2250,8 @@ export const Viewport3D: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isP
             <button
               key={p}
               type="button"
+              data-testid={`viewport-camera-${p}`}
+              aria-label={`Vista ${p}`}
               onClick={() => setCameraPreset(p)}
               className="px-1.5 py-0.5 rounded text-[#BDBDBD] hover:text-white hover:bg-white/10 uppercase cursor-pointer"
             >

@@ -67,6 +67,8 @@ export const OutlinerPanel: React.FC = () => {
             }
           }}
           onClick={e => selectObject(obj.id, e.shiftKey)}
+          data-testid="outliner-object"
+          data-object-id={obj.id}
           style={{ paddingLeft: `${8 + depth * 14}px` }}
           className={`group flex items-center justify-between pr-1.5 py-1 rounded-[6px] text-xs cursor-pointer transition-colors ${
             isSelected

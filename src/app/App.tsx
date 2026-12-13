@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+﻿import React, { useEffect, useState, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   Box,
   Layers,
@@ -35,25 +35,35 @@ import { useChatStore } from '../store/chatStore';
 import { useSettingsStore } from '../store/settingsStore';
 import type { SpaceTab } from '../store/types';
 import { resolveCatalog } from '../i18n/translations';
-import { PreferencesModal } from '../components/PreferencesModal';
+const PreferencesModal = lazy(() => import('../components/PreferencesModal').then(m => ({ default: m.PreferencesModal })));
 import { PieMenuOverlay, type PieMenuKind } from '../components/PieMenuOverlay';
 import { NexusLogo } from '../components/NexusLogo';
 import { Tabs, Button, IconButton, Modal, ToastStack, ErrorBoundary } from '../components/ui';
+import {
+  WORKSPACE_TABS,
+  WorkspacesBar,
+  isTypingTarget,
+  workspaceContext,
+  workspaceForDigit,
+} from '../components/WorkspacesBar';
 import { Viewport3D } from '../modules/viewport/Viewport3D';
+import { WorkspaceViewportHost } from './WorkspaceViewportHost';
 import { handleBlenderKeyDown } from '../modules/viewport/blenderShortcuts';
 import { OutlinerPanel } from '../modules/viewport/OutlinerPanel';
 import { PropertiesPanel } from '../modules/viewport/PropertiesPanel';
 import { MixieChatPanel } from '../modules/chat/MixieChatPanel';
-import { RulesModal } from '../modules/chat/RulesModal';
-import { MoodboardSpace } from '../modules/moodboard/MoodboardSpace';
-import { UvSpace } from '../modules/uv-editor/UvSpace';
-import { TextureSetsSpace } from '../modules/paint/TextureSetsSpace';
-import { PaintSpace } from '../modules/paint/PaintSpace';
-import { RiggingSpace } from '../modules/animation/RiggingSpace';
-import { DirectorSpace } from '../modules/director/DirectorSpace';
-import { AssetsSpace } from '../modules/assets/AssetsSpace';
-import { LLMSettingsModal } from '../modules/llm/LLMSettingsModal';
-import { GenerationModal } from '../modules/generation/GenerationModal';
+const RulesModal = lazy(() => import('../modules/chat/RulesModal').then(m => ({ default: m.RulesModal })));
+const MoodboardSpace = lazy(() => import('../modules/moodboard/MoodboardSpace').then(m => ({ default: m.MoodboardSpace })));
+const UvSpace = lazy(() => import('../modules/uv-editor/UvSpace').then(m => ({ default: m.UvSpace })));
+const TextureSetsSpace = lazy(() => import('../modules/paint/TextureSetsSpace').then(m => ({ default: m.TextureSetsSpace })));
+const PaintSpace = lazy(() => import('../modules/paint/PaintSpace').then(m => ({ default: m.PaintSpace })));
+const RiggingSpace = lazy(() => import('../modules/animation/RiggingSpace').then(m => ({ default: m.RiggingSpace })));
+const DirectorSpace = lazy(() => import('../modules/director/DirectorSpace').then(m => ({ default: m.DirectorSpace })));
+const AssetsSpace = lazy(() => import('../modules/assets/AssetsSpace').then(m => ({ default: m.AssetsSpace })));
+const LLMSettingsModal = lazy(() => import('../modules/llm/LLMSettingsModal').then(m => ({ default: m.LLMSettingsModal })));
+const GenerationModal = lazy(() => import('../modules/generation/GenerationModal').then(m => ({ default: m.GenerationModal })));
+import { TimelinePanel } from '../modules/animation/TimelinePanel';
+import { ThemePicker, applyStudioTheme, type StudioTheme } from '../components/ThemePicker';
 import { CommandPaletteModal, type CommandItem } from '../modules/onboarding/CommandPaletteModal';
 import { TourOverlay } from '../modules/onboarding/TourOverlay';
 import { publishSceneToStandaloneHtml } from '../modules/publish/publishHtml';
@@ -67,8 +77,8 @@ import {
 import { parse3DModelFileBundle } from '../lib/gltfImporter';
 import { unwrapGeometry, packUvIslands } from '../modules/uv-editor/uvAlgorithms';
 import { buildBufferGeometryFromSpec } from '../lib/threeMeshBuilder';
-import { StudioWorkspace } from '../theatre/components/StudioWorkspace';
-import { LabActionsSpace } from '../modules/labactions/LabActionsSpace';
+const StudioWorkspace = lazy(() => import('../theatre/components/StudioWorkspace').then(m => ({ default: m.StudioWorkspace })));
+const LabActionsSpace = lazy(() => import('../modules/labactions/LabActionsSpace').then(m => ({ default: m.LabActionsSpace })));
 import {
   inspectBlendFile,
   type BlendAuditReport,
@@ -144,6 +154,47 @@ export function App() {
     hydrateLayout();
     checkServerHealth();
   }, [hydrateFromIdb, hydrateChat, hydrateLayout, checkServerHealth]);
+
+  // Hidrata o tema salvo no `<html data-theme>` logo no mount.
+  useEffect(() => {
+    applyStudioTheme((interfacePrefs as { theme?: string }).theme as StudioTheme | undefined);
+  }, [interfacePrefs]);
+
+  const viewportHostNode = React.useMemo(
+    () => (
+      <WorkspaceViewportHost
+        active={layout.activeSpace}
+        compact={!layout.outlinerOpen || !layout.propertiesOpen}
+        visible
+        mount
+      />
+    ),
+    [layout.activeSpace, layout.outlinerOpen, layout.propertiesOpen],
+  );
+
+  /**
+   * Abas em que a Viewport 3D ocupa espaço visível. Regra única em
+   * WorkspacesBar.WORKSPACE_CONTEXT — aqui só derivamos o set para o slot.
+   */
+  const VIEWPORT_VISIBLE_SPACES: ReadonlySet<string> = new Set<SpaceTab>(['cena', 'uv', 'textures']);
+
+  // --- Atalhos de workspace: Ctrl+1 … Ctrl+9 -------------------------------
+  // Guarda de input obrigatória: digitar "1" no chat do Agente Nexus ou em campo
+  // numérico nunca deve trocar de aba. Ignora também Alt/Ctrl+Shift e combos
+  // já usados pelo app (Ctrl+Z, Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+A, Ctrl+D, Ctrl+K).
+  useEffect(() => {
+    const onWorkspaceKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (isTypingTarget(e.target)) return;
+      if (!/^[1-9]$/.test(e.key)) return;
+      const target = workspaceForDigit(Number(e.key));
+      if (!target) return;
+      e.preventDefault();
+      updateLayout({ activeSpace: target });
+    };
+    window.addEventListener('keydown', onWorkspaceKey);
+    return () => window.removeEventListener('keydown', onWorkspaceKey);
+  }, [updateLayout]);
 
   useEffect(() => {
     if (!projectMenuOpen) return;
@@ -368,9 +419,15 @@ export function App() {
     const onMouseMove = (e: MouseEvent) => {
       mousePosRef.current = { x: e.clientX, y: e.clientY };
       if (resizingMixieRef.current) {
-        const dx = resizingMixieRef.current.startX - e.clientX;
-        const nextW = Math.min(540, Math.max(280, resizingMixieRef.current.startW + dx));
-        updateLayout({ mixieWidth: nextW });
+        const dx = e.clientX - resizingMixieRef.current.startX;
+        // Acoplado: largura da lateral. Flutuante: largura da janela.
+        if (useSettingsStore.getState().layout.mixieFloating) {
+          const nextW = Math.min(540, Math.max(280, resizingMixieRef.current.startW + dx));
+          updateLayout({ mixieWidth: nextW });
+        } else {
+          const nextW = Math.min(420, Math.max(220, resizingMixieRef.current.startW + dx));
+          updateLayout({ mixieDockWidth: nextW });
+        }
       }
       if (resizingViewportSplitRef.current) {
         const dx = resizingViewportSplitRef.current.startX - e.clientX;
@@ -403,13 +460,7 @@ export function App() {
       const lyt = useSettingsStore.getState().layout;
       const sc = getActiveScene(st.project);
 
-      if (lyt.activeSpace === 'labactions') {
-        if (!isTextInput && (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || e.key === 'F3')) {
-          e.preventDefault();
-          setCmdOpen(o => !o);
-        }
-        return;
-      }
+      // Atalhos habilitados na viewport de LabActions
 
       handleBlenderKeyDown(
         {
@@ -570,17 +621,25 @@ export function App() {
     };
   }, [updateLayout, openRenameDialog, triggerRenderImage, exportProjectJson, pieMenu.open]);
 
-  const spaceTabs: Array<{ id: SpaceTab; label: string; icon: React.ReactNode }> = [
-    { id: 'moodboard', label: 'Moodboard & Assets', icon: <ImageIcon className="w-3.5 h-3.5" /> },
-    { id: 'cena', label: 'Cena', icon: <Box className="w-3.5 h-3.5" /> },
-    { id: 'uv', label: 'UV', icon: <Grid className="w-3.5 h-3.5" /> },
-    { id: 'textures', label: 'Conjuntos de Textura', icon: <Cpu className="w-3.5 h-3.5" /> },
-    { id: 'pintura', label: 'Pintura', icon: <Layers className="w-3.5 h-3.5" /> },
-    { id: 'rigging', label: 'Rigging', icon: <Bone className="w-3.5 h-3.5" /> },
-    { id: 'camera', label: 'Câmera & Animação', icon: <Video className="w-3.5 h-3.5" /> },
-    { id: 'theatre', label: 'Animação', icon: <Clapperboard className="w-3.5 h-3.5" /> },
-    { id: 'labactions', label: 'LabActions Studio', icon: <Film className="w-3.5 h-3.5" /> },
-  ];
+  const spaceTabs = WORKSPACE_TABS;
+  /**
+   * Contexto do workspace ativo — fonte única para Viewport, painéis e
+   * timeline. (Ver WORKSPACE_CONTEXT em WorkspacesBar.)
+   */
+  const activeContext = workspaceContext(layout.activeSpace);
+  /**
+   * Timeline inferior: aberta por regra do workspace (Animação/LabActions) ou
+   * porque o usuário fixou. Fixar/desafixar é feito pelo botão do status bar.
+   */
+  const timelineVisible = layout.timelinePinned || activeContext.wantsTimeline;
+  /**
+   * Timeline `UnifiedTimeline` do shell. Mostrada apenas onde a aba não traz a
+   * sua própria timeline/viewport: Animação e LabActions têm as suas, portanto
+   * o shell só a exibe quando o usuário a fixa manualmente na aba Cena.
+   */
+  const showShellTimeline =
+    layout.timelinePinned &&
+    (layout.activeSpace === 'cena' || layout.activeSpace === 'uv' || layout.activeSpace === 'textures');
 
   const activeHeaderTab = spaceTabs.some(t => t.id === layout.activeSpace) ? layout.activeSpace : 'cena';
   const activeTabLabel = spaceTabs.find(t => t.id === activeHeaderTab)?.label ?? 'Cena';
@@ -727,7 +786,7 @@ export function App() {
           </button>
           <span className="h-6 w-px bg-[#263140]" aria-hidden="true" />
           <div className="relative">
-            <Button size="xs" variant="secondary" onClick={() => setProjectMenuOpen(o => !o)}>
+            <Button size="xs" variant="secondary" data-testid="project-menu" onClick={() => setProjectMenuOpen(o => !o)}>
               <span>{project.name}</span>
             </Button>
             {projectMenuOpen && (
@@ -908,46 +967,48 @@ export function App() {
           />
         </div>
 
-        <Tabs
-          items={spaceTabs}
-          active={activeHeaderTab}
-          onChange={sp => updateLayout({ activeSpace: sp })}
-          className="overflow-x-auto max-w-[58vw]"
+        <WorkspacesBar
+          active={layout.activeSpace}
+          onSelect={sp => updateLayout({ activeSpace: sp })}
+          className="max-w-[58vw]"
         />
 
+        {/*
+         * Ações à direita: UM primário (Exportar Blender 5.3), o resto discreto.
+         * O seletor/badge de modelo de IA foi REMOVIDO da Topbar: status e
+         * escolha do modelo vivem só no cabeçalho do Agente Nexus.
+         */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => { void handleExport3D('blender53'); }}
+            title="Exportar pipeline Blender 5.3+ (.py / .zip)"
+            className="h-8 px-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Exportar Blender 5.3</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setGenModalOpen(true)}
             title="Geração 3D, Retopologia e Fila de Jobs"
-            className="h-8 px-3 rounded-[8px] bg-[#4A8DF2] hover:bg-[#3B7FE6] text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="h-8 px-2.5 rounded-[8px] bg-zinc-800/80 border border-zinc-700 hover:bg-zinc-700 text-zinc-100 text-[11px] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Wand2 className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Gerar 3D</span>
             {activeJobsCount > 0 && (
-              <span className="ml-0.5 px-1.5 py-0 rounded-full bg-black/25 text-white font-mono text-[9px]">
+              <span className="ml-0.5 px-1.5 py-0 rounded-full bg-black/30 text-white font-mono text-[9px]">
                 {activeJobsCount}
               </span>
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setLlmModalOpen(true)}
-            title="Provedor e Modelos de IA"
-            className="h-8 px-2.5 rounded-[8px] bg-[#171F2B] border border-[#263140] hover:border-[#4EC9D3]/60 text-[#E7ECF3] text-[10px] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#4EC9D3]" />
-            <span className="hidden lg:inline font-mono text-[10px]">
-              {llm.activeProvider === 'gemini'
-                ? llm.textModel
-                : `${llm.activeProvider}:${llm.providers[llm.activeProvider].selectedModel}`}
-            </span>
-          </button>
-
           <IconButton onClick={() => setCmdOpen(true)} label="Buscar comandos (Ctrl+K / F3)">
             <Search className="w-3.5 h-3.5" />
           </IconButton>
+
+          <ThemePicker />
 
           <IconButton onClick={() => setPrefsOpen(true)} label="Preferências (Ctrl+,)">
             <Disc className="w-3.5 h-3.5" />
@@ -959,173 +1020,212 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Workspace Body */}
+      {/*
+       * Corpo do workspace — REGRA CRÍTICA (Zero Unmount).
+       *
+       * A Viewport é SEMPRE o mesmo filho do MESMO contêiner flex, com a
+       * `key="viewport"` estável. Os demais painéis também são keyed, então o
+       * React reconcilia por chave e reutiliza a instância de
+       * `WorkspaceViewportHost` ao trocar de workspace — o <canvas>, o
+       * WebGLRenderer, a THREE.Scene e a câmera nunca são recriados.
+       *
+       * A aba ativa só muda: largura/flex do slot, `display` dos painéis e a
+       * visibilidade do próprio slot (workspaces 100% 2D o escondem, mas o
+       * componente continua montado).
+       */}
+      {/*
+       * Com a timeline visível, o corpo vira coluna: abas/editor + viewport
+       * ocupam a faixa superior e a timeline ocupa a inferior. Sem a timeline,
+       * o layout permanece em linha (colunas laterais).
+       */}
       <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden relative">
-        {layout.activeSpace === 'moodboard' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        {/* --- Slot esquerdo / editor do workspace --------------------------- */}
+        <div
+          className="flex min-w-0 min-h-0 flex-col"
+          style={{
+            flex:
+              layout.activeSpace === 'cena' && !layout.outlinerOpen
+                ? '0 0 0px'
+                : '1 1 0%',
+            display:
+              layout.activeSpace === 'moodboard' ||
+              layout.activeSpace === 'assets' ||
+              layout.activeSpace === 'pintura' ||
+              layout.activeSpace === 'rigging' ||
+              layout.activeSpace === 'camera' ||
+              layout.activeSpace === 'theatre' ||
+              layout.activeSpace === 'labactions' ||
+              (layout.activeSpace === 'cena' && layout.outlinerOpen) ||
+              layout.activeSpace === 'uv' ||
+              layout.activeSpace === 'textures'
+                ? 'flex'
+                : 'none',
+          }}
+        >
+          {layout.activeSpace === 'moodboard' && (
             <ErrorBoundary name="Moodboard Infinito">
               <MoodboardSpace />
             </ErrorBoundary>
-          </div>
-        )}
-
-        {layout.activeSpace === 'assets' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          )}
+          {layout.activeSpace === 'assets' && (
             <ErrorBoundary name="Biblioteca de Assets">
               <AssetsSpace />
             </ErrorBoundary>
-          </div>
-        )}
-
-        {layout.activeSpace === 'cena' && (
-          <div className="flex-1 flex min-w-0 min-h-0">
-            {layout.outlinerOpen && (
-              <aside
-                className="shrink-0 bg-[#111722] border-r border-[#263140] flex flex-col min-h-0"
-                style={{ width: layout.outlinerWidth }}
-              >
-                <OutlinerPanel />
-              </aside>
-            )}
-
-            <div className="flex-1 flex flex-col min-w-0 min-h-0 relative bg-[#0B1119]">
-              <ErrorBoundary name="Viewport Principal">
-                <Viewport3D isPt />
-              </ErrorBoundary>
+          )}
+          {layout.activeSpace === 'cena' && layout.outlinerOpen && (
+            <div
+              className="shrink-0 bg-[#18181B] border-r border-[#27272A] flex flex-col min-h-0 h-full"
+              style={{ width: layout.outlinerWidth }}
+            >
+              <OutlinerPanel />
             </div>
-
-            {layout.propertiesOpen && (
-              <aside
-                className="shrink-0 bg-[#111722] border-l border-[#263140] flex flex-col min-h-0"
-                style={{ width: layout.propertiesWidth }}
-              >
-                <PropertiesPanel />
-              </aside>
-            )}
-          </div>
-        )}
-
-        {layout.activeSpace === 'uv' && (
-          <div className="flex-1 flex min-w-0 min-h-0">
+          )}
+          {layout.activeSpace === 'uv' && (
             <div className="flex-1 flex min-w-0 min-h-0">
               <ErrorBoundary name="Editor UV 2D">
                 <UvSpace />
               </ErrorBoundary>
             </div>
-            <div
-              className="border-l border-[#414141]/45 flex flex-col min-h-0 bg-[#161617]/95"
-              style={{ width: layout.viewportSplitWidth }}
-            >
-              <ErrorBoundary name="Viewport UV 3D">
-                <Viewport3D isPt compact />
-              </ErrorBoundary>
-            </div>
-          </div>
-        )}
-
-        {layout.activeSpace === 'textures' && (
-          <div className="flex-1 flex min-w-0 min-h-0">
+          )}
+          {layout.activeSpace === 'textures' && (
             <div className="flex-1 flex min-w-0 min-h-0">
               <ErrorBoundary name="Conjuntos de Textura PBR">
                 <TextureSetsSpace />
               </ErrorBoundary>
             </div>
-            <div
-              className="border-l border-[#414141]/45 flex flex-col min-h-0 bg-[#161617]/95"
-              style={{ width: layout.viewportSplitWidth }}
-            >
-              <ErrorBoundary name="Viewport Texture 3D">
-                <Viewport3D isPt compact />
-              </ErrorBoundary>
-            </div>
-          </div>
-        )}
-
-        {layout.activeSpace === 'pintura' && (
-          <div className="flex-1 flex min-w-0 min-h-0">
+          )}
+          {layout.activeSpace === 'pintura' && (
             <ErrorBoundary name="Pintura Texture Paint">
               <PaintSpace />
             </ErrorBoundary>
-          </div>
-        )}
-
-        {layout.activeSpace === 'rigging' && (
-          <div className="flex-1 flex min-w-0 min-h-0">
+          )}
+          {layout.activeSpace === 'rigging' && (
             <ErrorBoundary name="Módulo de Rigging">
               <RiggingSpace />
             </ErrorBoundary>
-          </div>
-        )}
-
-        {layout.activeSpace === 'camera' && (
-          <div className="flex-1 flex min-w-0 min-h-0">
-            <ErrorBoundary name="Câmera & Animação Director">
+          )}
+          {layout.activeSpace === 'camera' && (
+            <ErrorBoundary name="Câmera & Composição">
               <DirectorSpace />
             </ErrorBoundary>
-          </div>
-        )}
-
-        {layout.activeSpace === 'theatre' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          )}
+          {layout.activeSpace === 'theatre' && (
             <ErrorBoundary name="Motion Studio">
               <StudioWorkspace />
             </ErrorBoundary>
-          </div>
-        )}
-
-        {layout.activeSpace === 'labactions' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          )}
+          {layout.activeSpace === 'labactions' && (
             <ErrorBoundary name="LabActions Studio">
               <LabActionsSpace />
             </ErrorBoundary>
+          )}
+        </div>
+
+        {/* --- Slot da Viewport: SEMPRE montado, key estável ------------------ */}
+        <div
+          className="flex flex-col min-w-0 min-h-0"
+          style={{
+            // Cena: ocupa todo o resto. UV/Texturas: split fixo à direita.
+            // Demais: permanece montado, porém invisível (contexto GPU vivo).
+            flex:
+              layout.activeSpace === 'uv' || layout.activeSpace === 'textures'
+                ? `0 0 ${layout.viewportSplitWidth}px`
+                : '1 1 0%',
+            display: VIEWPORT_VISIBLE_SPACES.has(layout.activeSpace) ? 'flex' : 'none',
+          }}
+          aria-hidden={!VIEWPORT_VISIBLE_SPACES.has(layout.activeSpace)}
+        >
+          {viewportHostNode}
+        </div>
+
+        {/*
+         * --- Timeline inferior `UnifiedTimeline` -----------------------------
+         * Montada quando `timelinePinned` ou no workspace que a pede, exceto nas
+         * abas que já trazem a própria timeline (Animação: `SequenceTimeline`) ou
+         * a própria viewport (LabActions/Cena em shell completo). Isso evita
+         * duplicar timelines e canvases.
+         */}
+        {showShellTimeline && <TimelinePanel sourceMode="strips" />}
+
+        {/* --- Slot direito: Inspetor de Propriedades (Cena) ----------------- */}
+        <div
+          className="shrink-0 bg-[#18181B] border-l border-[#27272A] flex-col min-h-0"
+          style={{
+            width: layout.propertiesWidth,
+            display:
+              layout.activeSpace === 'cena' && layout.propertiesOpen ? 'flex' : 'none',
+          }}
+        >
+          {layout.activeSpace === 'cena' && layout.propertiesOpen && <PropertiesPanel />}
+        </div>
+
+        {/*
+         * Agente Nexus — ACOPLADO por padrão na coluna esquerda, abaixo do
+         * Outliner (50/50), com divisor redimensionável. Em Flutuante vira
+         * janela arrastável (`position:absolute`). A Viewport principal
+         * continua recebendo 100% da área central quando acoplado.
+         */}
+        {layout.activeSpace === 'cena' && layout.mixieOpen && !layout.mixieFloating && layout.outlinerOpen && (
+          <aside
+            className="shrink-0 bg-[#18181B] border-r border-[#27272A] flex flex-col min-h-0"
+            style={{ width: layout.mixieDockWidth, minWidth: 220, maxWidth: 420 }}
+          >
+            <MixieChatPanel
+              onOpenRules={() => setRulesOpen(true)}
+              onOpenLlmSettings={() => setLlmModalOpen(true)}
+              draggable={false}
+            />
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              title="Arrastar para redimensionar o Agente Nexus"
+              onPointerDown={e => {
+                resizingMixieRef.current = { startX: e.clientX, startW: layout.mixieDockWidth };
+              }}
+              className="absolute top-0 bottom-0 w-1 cursor-col-resize hover:bg-[#2563EB]/60"
+              style={{ right: -2 }}
+            />
+          </aside>
+        )}
+
+        {layout.mixieOpen && layout.mixieFloating && (
+          <div
+            className="absolute z-30 shadow-2xl rounded-[12px] overflow-hidden flex flex-col border border-[#27272A] bg-[#18181B]"
+            style={{
+              left: layout.mixiePos.x,
+              top: layout.mixiePos.y,
+              width: layout.mixieWidth,
+              height: layout.mixieHeight,
+            }}
+          >
+            <MixieChatPanel
+              onOpenRules={() => setRulesOpen(true)}
+              onOpenLlmSettings={() => setLlmModalOpen(true)}
+              draggable
+              onPointerDown={e => {
+                floatDragRef.current = {
+                  id: 'mixie',
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origLeft: layout.mixiePos.x,
+                  origTop: layout.mixiePos.y,
+                };
+              }}
+              onMinimize={() => updateLayout({ mixieFloating: false })}
+            />
           </div>
         )}
 
-        {/* Floating Mixie Chat / Agent Assistant */}
-        <div
-          className="absolute z-30 shadow-2xl rounded-[12px] overflow-hidden flex flex-col border border-[#414141]/60 bg-[#161617]/95 backdrop-blur"
-          style={{
-            left: layout.mixiePos.x,
-            top: layout.mixiePos.y,
-            width: layout.mixieWidth,
-            height: layout.mixieHeight,
-          }}
-        >
-          <div
-            className="h-8 bg-[#0C0C0D] border-b border-[#414141]/40 flex items-center justify-between px-3 cursor-move shrink-0"
-            onPointerDown={e => {
-              if ((e.target as HTMLElement).tagName === 'BUTTON') return;
-              floatDragRef.current = {
-                id: 'mixie',
-                startX: e.clientX,
-                startY: e.clientY,
-                origLeft: layout.mixiePos.x,
-                origTop: layout.mixiePos.y,
-              };
-            }}
+        {!layout.mixieOpen && (
+          <button
+            type="button"
+            onClick={() => updateLayout({ mixieOpen: true })}
+            title="Abrir Agente Nexus"
+            className="absolute bottom-3 right-3 z-30 h-9 px-3 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-xl cursor-pointer"
           >
-            <span className="font-semibold text-xs flex items-center gap-1.5 text-[#F2F2F2]">
-              <Sparkles className="w-3.5 h-3.5 text-[#4169E1]" /> Agente Nexus
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => updateLayout({ mixieOpen: !layout.mixieOpen })}
-                className="text-[#8A8A8A] hover:text-white cursor-pointer p-0.5"
-              >
-                {layout.mixieOpen ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-          </div>
-          {layout.mixieOpen && (
-            <div className="flex-1 flex flex-col min-h-0">
-              <MixieChatPanel
-                onOpenRules={() => setRulesOpen(true)}
-                onOpenLlmSettings={() => setLlmModalOpen(true)}
-              />
-            </div>
-          )}
-        </div>
+            <Sparkles className="w-3.5 h-3.5" /> Agente Nexus
+          </button>
+        )}
       </div>
 
       {/* Modals & Overlays */}
@@ -1345,6 +1445,22 @@ export function App() {
             Seleção: {selectedObj ? selectedObj.name : 'Nenhuma'}
           </span>
           <span className="font-semibold text-[#4EC9D3] uppercase tracking-wide">{interactionMode}</span>
+          {activeContext.wantsTimeline && (
+            <span className="text-[#5C6878]">Timeline: workspace</span>
+          )}
+          <button
+            type="button"
+            onClick={() => updateLayout({ timelinePinned: !layout.timelinePinned })}
+            title="Fixar / desafixar a Timeline inferior (senão segue o workspace Animação/LabActions)"
+            aria-pressed={layout.timelinePinned}
+            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer transition-colors ${
+              timelineVisible
+                ? 'bg-[#1C2D45] text-[#4EC9D3]'
+                : 'text-[#5C6878] hover:text-[#E7ECF3]'
+            }`}
+          >
+            {layout.timelinePinned ? 'Timeline fixada' : timelineVisible ? 'Timeline ativa' : 'Timeline'}
+          </button>
         </div>
         <div className="hidden md:flex items-center gap-3 text-[#5C6878] shrink-0">
           <span>Ctrl+K Buscar</span>
@@ -1357,3 +1473,5 @@ export function App() {
 }
 
 export default App;
+
+

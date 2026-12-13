@@ -1,4 +1,5 @@
 import type { MoGraphClonerConfig } from '../engine/mographEngine';
+import type { StudioTheme } from './preferences';
 
 export type TopWorkspace = 'SETUP' | 'ANIMATE' | 'BROWSE' | 'SCENE';
 
@@ -386,7 +387,7 @@ export interface CharacterAsset {
   originalHeightMeters?: number;
 }
 
-export type StudioTheme = 'dark' | 'navy' | 'midnight' | 'ocean' | 'forest' | 'purple' | 'studio-light';
+export type { StudioTheme } from './preferences';
 
 export interface PreferencesState {
   snapSwitchesAtOnce: boolean;

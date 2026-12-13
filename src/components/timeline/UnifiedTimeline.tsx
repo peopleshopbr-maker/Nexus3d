@@ -132,6 +132,13 @@ export const UnifiedTimeline: React.FC<UnifiedTimelineProps> = ({
   const [interpMode, setInterpMode] = useState<'bezier' | 'linear' | 'constant'>('bezier');
   const scrubBarRef = useRef<HTMLDivElement>(null);
   const isScrubbingRef = useRef(false);
+  // Modo de visualização local (Strips/Graph/Keys). As props `viewMode`
+  // apenas inicializam; a troca é imediata aqui e notificada ao pai.
+  const [activeViewMode, setActiveViewMode] = useState<TimelineViewMode>(viewMode);
+  const chooseViewMode = (m: TimelineViewMode) => {
+    setActiveViewMode(m);
+    onSetViewMode(m);
+  };
 
   const anim = scene?.animation || { fps: 24, startFrame: 1, endFrame: 120, currentFrame: 1, keyframes: [] };
   const markers = anim.markers || [];
@@ -252,10 +259,163 @@ export const UnifiedTimeline: React.FC<UnifiedTimelineProps> = ({
     }
   };
 
+  const markerLine = (x: number, color: string) => (
+    <div key={`m-${x}-${color}`} className="absolute top-0 bottom-0 w-px pointer-events-none" style={{ left: x, backgroundColor: color }} />
+  );
+
+  // ---- STRIPS: faixas (tracks) com clips em blocos coloridos ----
+  const renderStrips = () => (
+    <div className="flex-1 min-h-0 overflow-auto" data-testid="timeline-mode-strips">
+      <div className="relative" style={{ width: timelineWidth, minHeight: '100%' }}>
+        <div className="sticky top-0 h-6 border-b border-[#263140] bg-[#10151E] z-10">
+          {[...Array(Math.ceil(span / 10))].map((_, i) => {
+            const frame = startFrame + i * 10;
+            if (frame > endFrame) return null;
+            return (
+              <span
+                key={frame}
+                className="absolute top-1 text-[9px] text-[#5C6878] font-mono"
+                style={{ left: (frame - startFrame) * pxPerFrame + 2 }}
+              >
+                {frame}
+              </span>
+            );
+          })}
+        </div>
+        {trackRows.map(track => (
+          <div key={track.key} className="relative h-8 border-b border-[#1B2534]">
+            {track.keyframes.length > 0 && (
+              <div
+                className="absolute top-1 h-6 rounded-[4px] bg-[#4169E1]/35 border border-[#4169E1]/60 text-[9px] text-[#DBEAFE] px-1.5 flex items-center overflow-hidden whitespace-nowrap"
+                style={{
+                  left: (Math.min(...track.keyframes.map(k => k.frame)) - startFrame) * pxPerFrame,
+                  width: Math.max(
+                    24,
+                    (Math.max(...track.keyframes.map(k => k.frame)) -
+                      Math.min(...track.keyframes.map(k => k.frame))) *
+                      pxPerFrame,
+                  ),
+                }}
+              >
+                {track.label}
+              </div>
+            )}
+          </div>
+        ))}
+        {[...Array(Math.ceil(timelineWidth / 100))].map((_, i) =>
+          markerLine(i * 100, i % 5 === 0 ? '#263140' : '#1B2534'),
+        )}
+        {markerLine((currentFrame - startFrame) * pxPerFrame, '#F06C71')}
+      </div>
+    </div>
+  );
+
+  // ---- KEYS: dope sheet (linhas + losangos por keyframe) ----
+  const renderKeys = () => (
+    <div className="relative flex-1 min-w-0 overflow-auto" style={{ width: timelineWidth }} data-testid="timeline-mode-keys">
+      <div className="absolute inset-0 bg-[#0C0F14]">
+        {[...Array(Math.ceil(timelineWidth / 100))].map((_, i) => (
+          <div key={i} className="absolute top-0 bottom-0 w-px" style={{ left: i * 100, backgroundColor: i % 5 === 0 ? '#263140' : '#1B2534' }} />
+        ))}
+        <div className="absolute top-0 bottom-0 w-px bg-[#F06C71]" style={{ left: (currentFrame - startFrame) * pxPerFrame }} />
+        <div className="absolute top-0 bottom-0 w-px bg-[#4EC9D3]/40" style={{ left: (timelineFrame - startFrame) * pxPerFrame }} />
+      </div>
+      <div ref={scrubBarRef} className="absolute top-0 left-0 right-0 h-8 cursor-col-resize bg-transparent" onMouseDown={handleScrubStart} />
+      <div className="absolute top-0 left-0 right-0 h-8 border-b border-[#263140] flex items-end px-2">
+        {[...Array(Math.ceil(span / 10))].map((_, i) => {
+          const frame = startFrame + i * 10;
+          if (frame > endFrame) return null;
+          return (
+            <div key={frame} className="absolute bottom-0 w-px h-4 bg-[#263140]" style={{ left: (frame - startFrame) * pxPerFrame }}>
+              <span className="absolute left-1 bottom-4 text-[8px] text-[#5C6878] font-mono whitespace-nowrap">{frame}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="relative" style={{ height: tracksAreaHeight }}>
+        {trackRows.map((track, rowIndex) => (
+          <div key={track.key} className="absolute left-0 right-0 h-[28px] border-b border-[#1B2534]" style={{ top: rowIndex * trackHeight }}>
+            {track.keyframes.map(key => (
+              <button
+                key={key.id}
+                type="button"
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded hover:bg-white/10 cursor-ew-resize"
+                style={{ left: (key.frame - startFrame) * pxPerFrame }}
+                onClick={e => handleKeyframeClick(key, e)}
+                onMouseDown={e => {
+                  e.stopPropagation();
+                  // Drag handling would go here
+                }}
+              >
+                <Diamond className="w-3 h-3 text-[#4EC9D3]" />
+              </button>
+            ))}
+          </div>
+        ))}
+        <div className="absolute top-0 bottom-0 w-px bg-[#F06C71] pointer-events-none" style={{ left: (currentFrame - startFrame) * pxPerFrame }} />
+      </div>
+    </div>
+  );
+
+  // ---- GRAPH: curvas F (âncora por keyframe, linha conectando) ----
+  const graphRows = Math.max(trackRows.length, 1);
+  const graphHeight = Math.max(tracksAreaHeight, 180);
+  const rowBand = graphHeight / graphRows;
+  const renderGraph = () => (
+    <div className="flex-1 min-h-0 overflow-auto" data-testid="timeline-mode-graph">
+      <svg
+        width={timelineWidth}
+        height={graphHeight}
+        className="block bg-[#0C0F14]"
+        role="img"
+        aria-label={t('timeline.graph')}
+      >
+        {[...Array(Math.ceil(timelineWidth / 100))].map((_, i) => (
+          <line key={`v${i}`} x1={i * 100} y1={0} x2={i * 100} y2={graphHeight} stroke={i % 5 === 0 ? '#263140' : '#1B2534'} strokeWidth={1} />
+        ))}
+        {trackRows.map((track, rowIndex) => {
+          const top = rowIndex * rowBand;
+          const mid = top + rowBand / 2;
+          const amp = Math.max(8, rowBand / 2 - 6);
+          const sorted = [...track.keyframes].sort((a, b) => a.frame - b.frame);
+          const pts = sorted.map((k, i) => ({
+            x: (k.frame - startFrame) * pxPerFrame,
+            y: mid + (i % 2 === 0 ? -amp : amp) * 0.6,
+          }));
+          return (
+            <g key={track.key} data-track={track.key}>
+              <line x1={0} y1={top + rowBand} x2={timelineWidth} y2={top + rowBand} stroke="#1B2534" strokeWidth={1} />
+              {pts.length > 1 && (
+                <polyline
+                  fill="none"
+                  stroke={track.color}
+                  strokeWidth={1.6}
+                  points={pts.map(p => `${p.x},${p.y}`).join(' ')}
+                />
+              )}
+              {pts.map((p, i) => (
+                <circle key={i} cx={p.x} cy={p.y} r={3} fill={track.color} />
+              ))}
+            </g>
+          );
+        })}
+        <line
+          x1={(currentFrame - startFrame) * pxPerFrame}
+          y1={0}
+          x2={(currentFrame - startFrame) * pxPerFrame}
+          y2={graphHeight}
+          stroke="#F06C71"
+          strokeWidth={1}
+        />
+      </svg>
+    </div>
+  );
+
   return (
     <div
       className="flex flex-col bg-[#0C0F14] border-t border-[#263140]"
       style={{ height: expanded ? height : 196 }}
+      data-testid="unified-timeline"
     >
       <div className="flex items-center gap-2 px-3 h-10 shrink-0 border-b border-[#263140] flex-wrap bg-[#10151E]">
         <IconButton label={t('timeline.stepBack')} onClick={onPlayReverse}><ChevronsLeft className="w-4 h-4" /></IconButton>
@@ -273,9 +433,9 @@ export const UnifiedTimeline: React.FC<UnifiedTimelineProps> = ({
         <span className="font-mono text-[11px] text-[#4EC9D3] ml-1">{currentFrame} / {totalFrames}</span>
         <span className="font-mono text-[10px] text-[#5C6878]">· {fps}fps</span>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button size="xs" variant={viewMode === 'strips' ? 'accent' : 'ghost'} onClick={() => onSetViewMode('strips')}>{t('timeline.strips')}</Button>
-          <Button size="xs" variant={viewMode === 'graph' ? 'accent' : 'ghost'} onClick={() => onSetViewMode('graph')}>{t('timeline.graph')}</Button>
-          <Button size="xs" variant={viewMode === 'keys' ? 'accent' : 'ghost'} onClick={() => onSetViewMode('keys')}>{t('timeline.keys')}</Button>
+          <Button size="xs" variant={activeViewMode === 'strips' ? 'accent' : 'ghost'} data-testid="timeline-view-strips" onClick={() => chooseViewMode('strips')}>{t('timeline.strips')}</Button>
+          <Button size="xs" variant={activeViewMode === 'graph' ? 'accent' : 'ghost'} data-testid="timeline-view-graph" onClick={() => chooseViewMode('graph')}>{t('timeline.graph')}</Button>
+          <Button size="xs" variant={activeViewMode === 'keys' ? 'accent' : 'ghost'} data-testid="timeline-view-keys" onClick={() => chooseViewMode('keys')}>{t('theatre.dopeSheet')}</Button>
           <Button size="xs" variant={timelineSourceMode === 'theatre' ? 'accent' : 'ghost'} onClick={() => onSetTimelineSourceMode('theatre')}>{t('timeline.theatre')}</Button>
         </div>
         <div className="flex items-center gap-1.5 ml-2">
@@ -289,7 +449,7 @@ export const UnifiedTimeline: React.FC<UnifiedTimelineProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
         <div className="w-52 shrink-0 border-r border-[#263140] bg-[#111722] overflow-y-auto">
           <div className="px-2 py-1 text-[10px] font-semibold text-[#8793A4] border-b border-[#263140]">{t('timeline.tracks')}</div>
           {trackRows.map((track, i) => (
@@ -312,49 +472,9 @@ export const UnifiedTimeline: React.FC<UnifiedTimelineProps> = ({
           )}
         </div>
 
-        <div className="relative flex-1 min-w-0 overflow-auto" style={{ width: timelineWidth }}>
-          <div className="absolute inset-0 bg-[#0C0F14]">
-            {[...Array(Math.ceil(timelineWidth / 100))].map((_, i) => (
-              <div key={i} className="absolute top-0 bottom-0 w-px" style={{ left: i * 100, backgroundColor: i % 5 === 0 ? '#263140' : '#1B2534' }} />
-            ))}
-            <div className="absolute top-0 bottom-0 w-px bg-[#F06C71]" style={{ left: (currentFrame - startFrame) * pxPerFrame }} />
-            <div className="absolute top-0 bottom-0 w-px bg-[#4EC9D3]/40" style={{ left: (timelineFrame - startFrame) * pxPerFrame }} />
-          </div>
-          <div ref={scrubBarRef} className="absolute top-0 left-0 right-0 h-8 cursor-col-resize bg-transparent" onMouseDown={handleScrubStart} />
-          <div className="absolute top-0 left-0 right-0 h-8 border-b border-[#263140] flex items-end px-2">
-            {[...Array(Math.ceil(span / 10))].map((_, i) => {
-              const frame = startFrame + i * 10;
-              if (frame > endFrame) return null;
-              return (
-                <div key={frame} className="absolute bottom-0 w-px h-4 bg-[#263140]" style={{ left: (frame - startFrame) * pxPerFrame }}>
-                  <span className="absolute left-1 bottom-4 text-[8px] text-[#5C6878] font-mono whitespace-nowrap">{frame}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="relative" style={{ height: tracksAreaHeight }}>
-            {trackRows.map((track, rowIndex) => (
-              <div key={track.key} className="absolute left-0 right-0 h-[28px] border-b border-[#1B2534]" style={{ top: rowIndex * trackHeight }}>
-                {track.keyframes.map((key) => (
-                  <button
-                    key={key.id}
-                    type="button"
-                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded hover:bg-white/10 cursor-ew-resize"
-                    style={{ left: (key.frame - startFrame) * pxPerFrame }}
-                    onClick={(e) => handleKeyframeClick(key, e)}
-                    onMouseDown={(e) => {
-                      e.stopPropagation();
-                      // Drag handling would go here
-                    }}
-                  >
-                    <Diamond className="w-3 h-3 text-[#4EC9D3]" />
-                  </button>
-                ))}
-              </div>
-            ))}
-            <div className="absolute top-0 bottom-0 w-px bg-[#F06C71] pointer-events-none" style={{ left: (currentFrame - startFrame) * pxPerFrame }} />
-          </div>
-        </div>
+        {activeViewMode === 'keys' && renderKeys()}
+        {activeViewMode === 'graph' && renderGraph()}
+        {activeViewMode === 'strips' && renderStrips()}
       </div>
 
       <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-t border-[#263140] flex-wrap">

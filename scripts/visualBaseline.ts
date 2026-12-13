@@ -5,11 +5,62 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
 const APP_URL = process.env.VISUAL_BASE_URL ?? 'http://localhost:3000';
-const CHROMIUM_EXEC =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ??
-  '/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell';
+
+/**
+ * Chromium do `playwright-core` instalado. O caminho Linux original
+ * (`/ms-playwright/.../chrome-headless-shell`) não existe no Windows, e o
+ * fallback `undefined` deixa o Playwright baixar/validar um browser diferente,
+ * o que muda fontes/rasterização e torna a captura não determinística.
+ */
+function resolveChromiumExecutable(): string | undefined {
+  if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+    return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  }
+
+  const cacheRoots = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'ms-playwright') : undefined,
+    process.env.HOME ? path.join(process.env.HOME, '.cache', 'ms-playwright') : undefined,
+  ].filter((dir): dir is string => Boolean(dir));
+
+  const relativeCandidates = [
+    ['chromium_headless_shell-*', 'chrome-headless-shell-win64', 'chrome-headless-shell.exe'],
+    ['chromium_headless_shell-*', 'chrome-headless-shell-linux64', 'chrome-headless-shell'],
+    ['chromium_headless_shell-*', 'chrome-headless-shell-mac*', 'chrome-headless-shell'],
+    ['chromium-*', 'chrome-win64', 'chrome.exe'],
+    ['chromium-*', 'chrome-linux64', 'chrome'],
+  ];
+
+  for (const root of cacheRoots) {
+    if (!fs.existsSync(root)) continue;
+    const revisions = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort()
+      .reverse();
+    for (const revision of revisions) {
+      if (!revision.startsWith('chromium')) continue;
+      for (const parts of relativeCandidates) {
+        // Só combina o diretório de revisão com a família esperada.
+        if (!revision.startsWith(parts[0].replace('*', ''))) continue;
+        const candidate = path.join(root, revision, ...parts.slice(1));
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+const CHROMIUM_EXEC = resolveChromiumExecutable();
 
 const SNAPSHOT_DIR = path.resolve('tests/visual-baseline/snapshots');
+
+/** Pasta de dados ignorada pelo git para artefatos das capturas (runs, checks, diffs). */
+function projectDir(name: string): string {
+  return path.join(process.cwd(), name);
+}
 const VIEWPORT = { width: 1440, height: 900 };
 const UI_MAX_DIFF_RATIO = 0.002; // 0.2% max diff on DOM/UI regions
 const FULL_MAX_DIFF_RATIO = 0.015; // 1.5% max diff including SwiftShader WebGL canvas
@@ -19,29 +70,58 @@ interface CaptureSpec {
 }
 
 const ALL_CAPTURES: CaptureSpec[] = [
-  { name: '01-workspace-setup.png' },
-  { name: '02-workspace-animate.png' },
-  { name: '03-workspace-browse.png' },
-  { name: '04-workspace-scene.png' },
-  { name: '05-modal-preferences.png' },
-  { name: '06-modal-materials.png' },
-  { name: '07-modal-new-animation.png' },
-  { name: '08-modal-shortcuts.png' },
-  { name: '09-overlay-scene-map.png' },
-  { name: '10-viewport-with-character.png' },
-  { name: '11-viewport-without-character.png' },
-  { name: '12-theme-dark.png' },
-  { name: '13-theme-navy.png' },
-  { name: '14-theme-midnight.png' },
-  { name: '15-theme-ocean.png' },
-  { name: '16-theme-forest.png' },
-  { name: '17-theme-purple.png' },
-  { name: '18-timeline-strips.png' },
-  { name: '19-timeline-graph.png' },
-  { name: '20-timeline-keys.png' },
-  { name: '21-left-outliner.png' },
-  { name: '22-right-library.png' },
+  // --- 9 workspaces (abas reais pós-unificação) ---------------------------
+  { name: '01-workspace-assets.png' },
+  { name: '02-workspace-cena.png' },
+  { name: '03-workspace-uv.png' },
+  { name: '04-workspace-texturas.png' },
+  { name: '05-workspace-pintura.png' },
+  { name: '06-workspace-rigging.png' },
+  { name: '07-workspace-camera.png' },
+  { name: '08-workspace-animacao.png' },
+  { name: '09-workspace-labactions.png' },
+  // --- Painéis e overlays ativos ------------------------------------------
+  { name: '10-panel-outliner.png' },
+  { name: '11-panel-properties.png' },
+  { name: '12-panel-mixie-chat.png' },
+  { name: '13-modal-preferences.png' },
+  { name: '14-menu-project.png' },
+  // --- Viewport 3D (modos/ângulos da viewport montada) --------------------
+  { name: '15-viewport-perspective.png' },
+  { name: '16-viewport-front.png' },
+  { name: '17-viewport-top.png' },
+  { name: '18-viewport-selected.png' },
+  // --- Temas (6, via UI real) ---------------------------------------------
+  { name: '19-theme-dark.png' },
+  { name: '20-theme-navy.png' },
+  { name: '21-theme-midnight.png' },
+  { name: '22-theme-ocean.png' },
+  { name: '23-theme-forest.png' },
+  { name: '24-theme-purple.png' },
+  // --- Timeline: 3 modos na aba Animação ----------------------------------
+  { name: '25-timeline-strips.png' },
+  { name: '26-timeline-graph.png' },
+  { name: '27-timeline-keys.png' },
 ];
+
+/** Workspaces na ordem das abas (`WorkspacesBar`). */
+const WORKSPACES = [
+  'Assets',
+  'Cena',
+  'UV',
+  'Texturas',
+  'Pintura',
+  'Rigging',
+  'Câmera',
+  'Animação',
+  'LabActions',
+] as const;
+
+/** Seletores da UI atual (pós-F3: workspaces são abas, sem stepper). */
+const SEL = {
+  theme: (id: string) => `[data-testid="theme-${id}"]`,
+  timelineMode: (mode: 'strips' | 'graph' | 'keys') => `[data-testid="timeline-view-${mode}"]`,
+} as const;
 
 async function settleFrames(page: Page, count = 4): Promise<void> {
   await page.evaluate(`
@@ -74,7 +154,7 @@ async function openFreshPage(): Promise<{
   page: Page;
 }> {
   const browser = await chromium.launch({
-    executablePath: fs.existsSync(CHROMIUM_EXEC) ? CHROMIUM_EXEC : undefined,
+    executablePath: CHROMIUM_EXEC,
     headless: true,
     args: [
       '--use-gl=angle',
@@ -135,141 +215,144 @@ async function snap(page: Page, outDir: string, fileName: string): Promise<void>
   });
 }
 
-async function selectWorkspace(page: Page, ws: 'SETUP' | 'ANIMATE' | 'BROWSE' | 'SCENE'): Promise<void> {
-  await page.getByTestId(`step-${ws.toLowerCase()}`).click();
+async function goToWorkspace(page: Page, label: (typeof WORKSPACES)[number]): Promise<void> {
+  await page.getByRole('tab', { name: label, exact: true }).first().click();
+  await page.locator('[data-viewport-mounted="true"]').first().waitFor({ state: 'attached' });
   await settleFrames(page, 3);
+}
+
+/** Fecha qualquer popover/modal aberto sem desmontar a viewport. */
+async function closePreferences(page: Page): Promise<void> {
+  const close = page.getByRole('button', { name: /^(Close|Fechar)$/ }).first();
+  if ((await close.count()) > 0) {
+    await close.click();
+    await settleFrames(page, 2);
+  }
 }
 
 async function captureAll(outDir: string): Promise<void> {
   fs.mkdirSync(outDir, { recursive: true });
   const { browser, page } = await openFreshPage();
   try {
-    // 1..4 Workspaces
-    await selectWorkspace(page, 'SETUP');
-    await snap(page, outDir, '01-workspace-setup.png');
+    // --- 9 workspaces reais ---------------------------------------------------
+    await goToWorkspace(page, 'Assets');
+    await snap(page, outDir, '01-workspace-assets.png');
 
-    await selectWorkspace(page, 'ANIMATE');
-    await snap(page, outDir, '02-workspace-animate.png');
+    await goToWorkspace(page, 'Cena');
+    await snap(page, outDir, '02-workspace-cena.png');
 
-    await selectWorkspace(page, 'BROWSE');
-    await snap(page, outDir, '03-workspace-browse.png');
+    await goToWorkspace(page, 'UV');
+    await snap(page, outDir, '03-workspace-uv.png');
 
-    await selectWorkspace(page, 'SCENE');
-    await snap(page, outDir, '04-workspace-scene.png');
+    await goToWorkspace(page, 'Texturas');
+    await snap(page, outDir, '04-workspace-texturas.png');
 
-    // 5. Preferences Modal
-    await selectWorkspace(page, 'ANIMATE');
-    await page.getByTestId('header-preferences').click();
-    await snap(page, outDir, '05-modal-preferences.png');
-    await page.locator('.fixed.inset-0.z-50 button').first().click();
-    await settleFrames(page, 2);
+    await goToWorkspace(page, 'Pintura');
+    await snap(page, outDir, '05-workspace-pintura.png');
 
-    // 6. Materials Modal (opened from SETUP > Character > Materials button)
-    await selectWorkspace(page, 'SETUP');
-    await page.getByTestId('setup-materials-button').click();
-    await snap(page, outDir, '06-modal-materials.png');
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await settleFrames(page, 2);
+    await goToWorkspace(page, 'Rigging');
+    await snap(page, outDir, '06-workspace-rigging.png');
 
-    // 7. New Animation Modal (opened via header tools menu)
-    await page.getByTestId('header-more-tools').click();
-    await page.getByTestId('menu-new-animation').click();
-    await snap(page, outDir, '07-modal-new-animation.png');
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await settleFrames(page, 2);
+    await goToWorkspace(page, 'Câmera');
+    await snap(page, outDir, '07-workspace-camera.png');
 
-    // 8. Shortcuts Modal (opened via header tools menu)
-    await page.getByTestId('header-more-tools').click();
-    await page.getByTestId('menu-shortcuts').click();
-    await snap(page, outDir, '08-modal-shortcuts.png');
-    await page.locator('.fixed.inset-0.z-50 button').first().click();
-    await settleFrames(page, 2);
+    await goToWorkspace(page, 'Animação');
+    await snap(page, outDir, '08-workspace-animacao.png');
 
-    // 9. Scene 2D Map Overlay (opened from SCENE > Scene > Map, closed via portal button)
-    await selectWorkspace(page, 'SCENE');
-    await page.getByTestId('stage-tab-scene').click();
-    await settleFrames(page, 2);
-    await page.getByTestId('stage-map-button').click();
-    await snap(page, outDir, '09-overlay-scene-map.png');
-    await page.getByTestId('scene-map-close').click();
-    await settleFrames(page, 2);
+    await goToWorkspace(page, 'LabActions');
+    await snap(page, outDir, '09-workspace-labactions.png');
 
-    // 10. Viewport with character (ANIMATE + collapsed timeline)
-    await selectWorkspace(page, 'ANIMATE');
-    const collapseBtn = page.locator('[data-testid="timeline-toggle-expand"][aria-label="Recolher timeline"]');
-    if ((await collapseBtn.count()) > 0) {
-      await collapseBtn.click();
+    // --- Painéis e overlays (Cena) --------------------------------------------
+    await goToWorkspace(page, 'Cena');
+    await snap(page, outDir, '10-panel-outliner.png');
+
+    // Inspetor de propriedades: aba "Objeto" por padrão.
+    const propsSubtab = page.getByRole('button', { name: 'Objeto', exact: true });
+    if ((await propsSubtab.count()) > 0) {
+      await propsSubtab.first().click();
       await settleFrames(page, 2);
     }
-    await snap(page, outDir, '10-viewport-with-character.png');
+    await snap(page, outDir, '11-panel-properties.png');
 
-    // 11. Viewport without character (hide rig controls + clear bone selection + right-drag pan out of frame)
-    await page.getByTestId('viewport-show-menu').click();
-    await page.getByTestId('show-flag-rigControls').click();
-    await page.getByTestId('viewport-show-menu').click();
-    const clearSelBtn = page.getByTestId('viewport-clear-selection');
-    if ((await clearSelBtn.count()) > 0) {
-      await clearSelBtn.click();
-      await settleFrames(page, 2);
-    }
-    for (let i = 0; i < 4; i += 1) {
-      await page.mouse.move(700, 420);
-      await page.mouse.down({ button: 'right' });
-      await page.mouse.move(1350, 420, { steps: 12 });
-      await page.mouse.up({ button: 'right' });
-      await settleFrames(page, 2);
-    }
-    await snap(page, outDir, '11-viewport-without-character.png');
+    // Agente Nexus acoplado na coluna esquerda (MixieChatPanel).
+    await snap(page, outDir, '12-panel-mixie-chat.png');
 
-    // Reload clean page for deterministic 6-theme captures
+    // Menu de projeto (dropdown do TopBar) antes de qualquer modal.
+    await page.getByTestId('project-menu').click();
+    await page.getByText('Novo Projeto').first().waitFor({ state: 'visible' });
+    await settleFrames(page, 2);
+    await snap(page, outDir, '14-menu-project.png');
+    await page.keyboard.press('Escape');
+    await settleFrames(page, 2);
+
+    // Modal de Preferências (aria-label "Preferências (Ctrl+,)").
+    await page.getByRole('button', { name: 'Preferências (Ctrl+,)' }).first().click();
+    await page.locator('.fixed.inset-0.z-50').first().waitFor({ state: 'visible' });
+    await settleFrames(page, 2);
+    await snap(page, outDir, '13-modal-preferences.png');
+    await closePreferences(page);
+
+    // --- Viewport 3D: modos/ângulos da viewport montada -----------------------
+    await goToWorkspace(page, 'Cena');
+    await snap(page, outDir, '15-viewport-perspective.png');
+
+    // Presets explícitos da viewport: Front / Top (não dependem do foco teclado).
+    await page.getByTestId('viewport-camera-front').click();
+    await settleFrames(page, 4);
+    await snap(page, outDir, '16-viewport-front.png');
+
+    await page.getByTestId('viewport-camera-top').click();
+    await settleFrames(page, 4);
+    await snap(page, outDir, '17-viewport-top.png');
+
+    // Seleção via Outliner: primeiro objeto listado.
+    const outlinerItem = page.getByTestId('outliner-object').first();
+    if ((await outlinerItem.count()) > 0) {
+      await outlinerItem.click();
+      await settleFrames(page, 3);
+    }
+    await snap(page, outDir, '18-viewport-selected.png');
   } finally {
     await browser.close();
   }
 
+  // --- 6 temas, via UI real (ThemePicker no TopBar) --------------------------
   const themeSession = await openFreshPage();
   try {
     const themes = ['dark', 'navy', 'midnight', 'ocean', 'forest', 'purple'] as const;
     for (let i = 0; i < themes.length; i += 1) {
       const theme = themes[i];
-      await themeSession.page.getByTestId('header-preferences').click();
-      await themeSession.page.getByRole('button', { name: theme, exact: true }).click();
-      await themeSession.page.locator('.fixed.inset-0.z-50 button').first().click();
-      await snap(themeSession.page, outDir, `${12 + i}-theme-${theme}.png`);
+      await themeSession.page.locator(SEL.theme(theme)).click();
+      await themeSession.page
+        .locator('html[data-theme="' + theme + '"]')
+        .first()
+        .waitFor({ state: 'attached' });
+      await settleFrames(themeSession.page, 3);
+      await snap(themeSession.page, outDir, `${19 + i}-theme-${theme}.png`);
     }
   } finally {
     await themeSession.browser.close();
   }
 
-  // Reload clean page for deterministic expanded timeline, outliner & library captures
-  const dockSession = await openFreshPage();
+  // --- Timeline: 3 modos na aba Animação ------------------------------------
+  const timelineSession = await openFreshPage();
   try {
-    await selectWorkspace(dockSession.page, 'ANIMATE');
-    // 21. Left Outliner tab
-    const outlinerBtn = dockSession.page.getByTestId('left-tab-outliner');
-    if ((await outlinerBtn.count()) > 0) {
-      await outlinerBtn.click();
-      await settleFrames(dockSession.page, 2);
+    await goToWorkspace(timelineSession.page, 'Animação');
+    const order: Array<['strips' | 'graph' | 'keys', string]> = [
+      ['strips', '25-timeline-strips.png'],
+      ['graph', '26-timeline-graph.png'],
+      ['keys', '27-timeline-keys.png'],
+    ];
+    for (const [mode, file] of order) {
+      await timelineSession.page.locator(SEL.timelineMode(mode)).first().click();
+      await timelineSession.page
+        .locator(`[data-testid="timeline-mode-${mode}"]`)
+        .waitFor({ state: 'visible', timeout: 5000 });
+      await settleFrames(timelineSession.page, 3);
+      await snap(timelineSession.page, outDir, file);
     }
-    await snap(dockSession.page, outDir, '21-left-outliner.png');
-
-    // 22. Right Library tab
-    await dockSession.page.getByTestId('right-tab-library').click();
-    await settleFrames(dockSession.page, 2);
-    await snap(dockSession.page, outDir, '22-right-library.png');
-
-    // 18..20 Expanded Timeline: Pro -> Strips, Graph, Keys
-    await dockSession.page.getByTestId('timeline-mode-pro').click();
-    await settleFrames(dockSession.page, 2);
-    await dockSession.page.getByTestId('timeline-view-strips').click();
-    await snap(dockSession.page, outDir, '18-timeline-strips.png');
-
-    await dockSession.page.getByTestId('timeline-view-graph').click();
-    await snap(dockSession.page, outDir, '19-timeline-graph.png');
-
-    await dockSession.page.getByTestId('timeline-view-keys').click();
-    await snap(dockSession.page, outDir, '20-timeline-keys.png');
   } finally {
-    await dockSession.browser.close();
+    await timelineSession.browser.close();
   }
 }
 
@@ -350,6 +433,9 @@ function compareDirs(dirA: string, dirB: string, diffOutDir?: string): boolean {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const mode = args[0] ?? 'capture';
+  // Diretório de trabalho das capturas: no Linux era `/tmp`, que no Windows
+  // resolveria para uma pasta inexistente do drive atual. Usa os *scratch* externos.
+  const workDir = path.resolve(process.env.VISUAL_WORK_DIR ?? projectDir('visual-baseline-work'));
 
   if (mode === 'capture') {
     const outDir = path.resolve(args[1] ?? SNAPSHOT_DIR);
@@ -360,8 +446,8 @@ async function main(): Promise<void> {
 
   if (mode === 'compare') {
     const dirA = path.resolve(args[1] ?? SNAPSHOT_DIR);
-    const dirB = path.resolve(args[2] ?? '/tmp/visual-baseline-check');
-    const diffDir = path.resolve(args[3] ?? '/tmp/visual-baseline-diff');
+    const dirB = path.resolve(args[2] ?? path.join(workDir, 'check'));
+    const diffDir = path.resolve(args[3] ?? path.join(workDir, 'diff'));
     const ok = compareDirs(dirA, dirB, diffDir);
     if (!ok) {
       process.exitCode = 1;
@@ -370,12 +456,11 @@ async function main(): Promise<void> {
   }
 
   if (mode === 'verify-repeatability') {
-    const run1 = path.resolve('/tmp/visual-baseline-run1');
-    const run2 = path.resolve('/tmp/visual-baseline-run2');
-    const diffDir = path.resolve('/tmp/visual-baseline-diff');
-    fs.rmSync(run1, { recursive: true, force: true });
-    fs.rmSync(run2, { recursive: true, force: true });
-    fs.rmSync(diffDir, { recursive: true, force: true });
+    const run1 = path.join(workDir, 'run1');
+    const run2 = path.join(workDir, 'run2');
+    const diffDir = path.join(workDir, 'diff');
+    fs.rmSync(workDir, { recursive: true, force: true });
+    fs.mkdirSync(workDir, { recursive: true });
     console.log('--- Run 1 ---');
     await captureAll(run1);
     console.log('--- Run 2 ---');
@@ -395,6 +480,11 @@ async function main(): Promise<void> {
     const manifest = {
       generatedAt: new Date().toISOString(),
       viewport: VIEWPORT,
+      appUrl: APP_URL,
+      executable: CHROMIUM_EXEC
+        ? path.relative(process.cwd(), CHROMIUM_EXEC).split(path.sep).join('/')
+        : 'bundled-playwright-chromium',
+      platform: `${process.platform}-${process.arch}`,
       renderer: 'chromium-swiftshader',
       tolerances: {
         uiMaxDiffRatio: UI_MAX_DIFF_RATIO,

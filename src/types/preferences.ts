@@ -9,6 +9,7 @@ export type RenderDisplayType = 'SCREEN' | 'AREA' | 'WINDOW' | 'NONE';
 export type FileBrowserDisplayType = 'SCREEN' | 'WINDOW';
 export type TextHintingMode = 'AUTO' | 'NONE' | 'SLIGHT' | 'FULL';
 export type InterfaceLanguage = 'AUTO' | 'pt_BR' | 'en_US';
+export type StudioTheme = 'dark' | 'navy' | 'midnight' | 'ocean' | 'forest' | 'purple' | 'studio-light';
 
 export interface BlenderInterfacePreferences {
   // Exibição (Display)
@@ -53,6 +54,9 @@ export interface BlenderInterfacePreferences {
   pieMenuRadius: number; // px (50 - 200)
   pieMenuThreshold: number; // px (5 - 50)
   pieMenuConfirm: number; // px (0 - 200)
+
+  /** Tema da interface Nexus (independente das preferências exportadas ao Blender). */
+  theme?: StudioTheme;
 }
 
 export const DEFAULT_BLENDER_INTERFACE_PREFS: BlenderInterfacePreferences = {

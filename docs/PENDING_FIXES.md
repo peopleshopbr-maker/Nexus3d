@@ -12,15 +12,14 @@
 
 ---
 
-## 2. Expansão Obrigatória do Baseline Visual (Antes da Fase 3c)
+## 2. Baseline Visual F7 — concluído (2026-12-13)
 
-- **Pré-requisito:** Antes de iniciar a **Fase 3c**, acrescentar ao baseline (`scripts/visualBaseline.ts` e `tests/visual-baseline/snapshots/`) as capturas abaixo e validar 2 execuções consecutivas dentro da tolerância:
-  1. Editor expandido da timeline: modo `Strips`
-  2. Editor expandido da timeline: modo `Graph`
-  3. Editor expandido da timeline: modo `Keys`
-  4. Painel esquerdo (`LeftColumn`): aba `Outliner`
-  5. Painel direito (`RightColumn`): aba `Library`
-- **Fase alvo:** **Pré-Fase 3c**.
+- A matriz legada (stepper, `LeftColumn`/`RightColumn` e modais descontinuados) foi substituída por 27 capturas da UI real pós-unificação: nove workspaces, Outliner/Properties/MixieChat/Preferências/menu do projeto, vistas da viewport, seis temas e três modos de timeline.
+- `npm run visual:baseline`: duas capturas determinísticas consecutivas, **27/27 PASS, 0 diffs**; só após a comparação os snapshots e `baseline-manifest.json` foram atualizados.
+- `npm run visual:verify`: **27/27 PASS, 0 diffs** contra o baseline recém-gerado.
+- O runner usa Chromium instalado, URL/porta explícita e `visual-baseline-work/` para os temporários; nenhum screenshot de debug fica no diretório oficial.
+- Ficam removidas como requisitos as antigas capturas de `LeftColumn`/`RightColumn` e o stepper `SETUP/ANIMATE/BROWSE/SCENE`; cobertura equivalente está nos painéis e workspaces atuais.
+- **Fase alvo:** F7 — concluída.
 
 ---
 
@@ -40,6 +39,6 @@
 
 - **Licença do web app:** a `LICENSE` GPL-3.0 na raiz era do fork Blender e foi movida para `blender-overlay/`. O repo web está temporariamente sem arquivo de licença — decisão jurídica do proprietário (não inventar licença em código).
 - **`bun.lock` obsoleto:** mantido na raiz, mas a fonte da verdade é o `package-lock.json` (`npm ci`). Remover ou regenerar o `bun.lock` quando o Bun deixar de ser usado.
-- **Baseline visual:** os 22 snapshots atuais são do LabActions; a topbar do shell Nexus (com a aba Animação/Theatre) exige recaptura na F7 antes de qualquer verificação nova.
+- **Baseline visual:** resolvido na F7 (2026-12-13); 27 snapshots atuais no shell Nexus, repetibilidade e `visual:verify` em 0 diffs. Ver §2.
 - **`blender-overlay/.gitmodules`:** preservado como registro histórico do fork; dentro do web repo não tem efeito (submodules só são lidos da raiz).
 
