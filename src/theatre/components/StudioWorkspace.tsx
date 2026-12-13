@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { Box, Camera, Download, Lightbulb, Upload, Video } from 'lucide-react';
+import { Box, Camera, Download, Lightbulb, Upload, Video, Bone, Plus, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -119,7 +119,8 @@ interface DemoSceneRefs {
   targets: Map<string, unknown>;
 }
 
-export const StudioWorkspace: React.FC = () => {
+export interface StudioWorkspaceProps { activeMode?: 'theatre' | 'cena' | 'rigging' | 'assets'; }
+export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({ activeMode = 'theatre' }) => {
   const { t } = useI18n();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);

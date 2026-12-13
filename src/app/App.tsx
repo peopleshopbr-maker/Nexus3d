@@ -176,7 +176,7 @@ export function App() {
    * Abas em que a Viewport 3D ocupa espaço visível. Regra única em
    * WorkspacesBar.WORKSPACE_CONTEXT — aqui só derivamos o set para o slot.
    */
-  const VIEWPORT_VISIBLE_SPACES: ReadonlySet<string> = new Set<SpaceTab>(['cena', 'uv', 'textures']);
+  const VIEWPORT_VISIBLE_SPACES: ReadonlySet<string> = new Set<SpaceTab>(['uv', 'textures']);
 
   // --- Atalhos de workspace: Ctrl+1 … Ctrl+9 -------------------------------
   // Guarda de input obrigatória: digitar "1" no chat do Assistente Motion ou em campo
@@ -1066,12 +1066,12 @@ export function App() {
               <MoodboardSpace />
             </ErrorBoundary>
           )}
-          {layout.activeSpace === 'assets' && (
+          {false && (
             <ErrorBoundary name="Biblioteca de Assets">
               <AssetsSpace />
             </ErrorBoundary>
           )}
-          {layout.activeSpace === 'cena' && layout.outlinerOpen && (
+          {false && (
             <div
               className="shrink-0 bg-[#18181B] border-r border-[#27272A] flex flex-col min-h-0 h-full"
               style={{ width: layout.outlinerWidth }}
@@ -1098,7 +1098,7 @@ export function App() {
               <PaintSpace />
             </ErrorBoundary>
           )}
-          {layout.activeSpace === 'rigging' && (
+          {false && (
             <ErrorBoundary name="Módulo de Rigging">
               <RiggingSpace />
             </ErrorBoundary>
@@ -1108,9 +1108,9 @@ export function App() {
               <DirectorSpace />
             </ErrorBoundary>
           )}
-          {layout.activeSpace === 'theatre' && (
+          {(layout.activeSpace === 'theatre' || layout.activeSpace === 'cena' || layout.activeSpace === 'rigging' || layout.activeSpace === 'assets') && (
             <ErrorBoundary name="Motion Studio">
-              <StudioWorkspace />
+              <StudioWorkspace activeMode={layout.activeSpace} />
             </ErrorBoundary>
           )}
           {layout.activeSpace === 'labactions' && (
