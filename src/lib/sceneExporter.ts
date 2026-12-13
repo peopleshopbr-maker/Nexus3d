@@ -159,8 +159,8 @@ export function buildBlender53PythonScript(scene: Scene): string {
     materials: Object.values(scene.materials || {}).map(m => ({
       id: m.id,
       name: m.name,
-      baseColor: hexToRgba01(m.baseColor || '#cccccc', m.opacity ?? 1),
-      metallic: m.metallic ?? 0,
+      baseColor: hexToRgba01(m.color || '#cccccc', m.alpha ?? 1),
+      metallic: m.metalness ?? 0,
       roughness: m.roughness ?? 0.5,
       emissive: hexToRgba01(m.emissive || '#000000', 1),
       emissiveIntensity: m.emissiveIntensity ?? 0,
@@ -177,7 +177,7 @@ export function buildBlender53PythonScript(scene: Scene): string {
       camera: obj.camera || null,
       materialId: obj.materialId || null,
       materialSlots: obj.materialSlots || (obj.materialId ? [obj.materialId] : []),
-      materialGroups: obj.geometry?.groups || [],
+      materialGroups: obj.geometry?.materialGroups || [],
       rig: obj.rig
         ? {
             preset: obj.rig.preset,

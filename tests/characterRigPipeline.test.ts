@@ -450,6 +450,7 @@ if (failed > 0) {
 }
 
 // Compatibilidade com Vitest runner (usado no comando publicar)
+// @ts-ignore
 import { describe, it, expect } from 'vitest';
 describe('Character Rig Pipeline (Blender 5.3+)', () => {
   it('executa todas as 18 verificações de rig, slots e script Blender 5.3+', () => {
