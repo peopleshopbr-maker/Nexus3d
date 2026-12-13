@@ -1043,9 +1043,7 @@ export function App() {
           className="flex min-w-0 min-h-0 flex-col"
           style={{
             flex:
-              layout.activeSpace === 'cena'
-                ? (layout.outlinerOpen ? '0 0 auto' : '0 0 0px')
-                : '1 1 0%',
+              '1 1 0%',
             display:
               layout.activeSpace === 'moodboard' ||
               layout.activeSpace === 'assets' ||
