@@ -79,7 +79,7 @@ export function Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      className={`flex items-center gap-1 p-1 rounded-[8px] bg-[#0C0F14] border border-[#263140] ${className}`}
+      className={`flex items-center gap-0.5 p-0.5 rounded-[8px] bg-[#18181B] border border-[#27272A] overflow-x-auto scrollbar-none ${className}`}
     >
       {items.map(item => {
         const isSelected = item.id === active;
@@ -92,10 +92,10 @@ export function Tabs<T extends string>({
             disabled={item.disabled}
             title={item.title}
             onClick={() => onChange(item.id)}
-            className={`relative px-2.5 py-1.5 rounded-[6px] text-[11px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 ${
+            className={`relative h-8 shrink-0 px-2.5 rounded-[6px] text-[12px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 ${ 
               isSelected
-                ? 'bg-[#1C2A3B] text-[#4EC9D3] font-semibold'
-                : 'text-[#8793A4] hover:text-[#E7ECF3] hover:bg-[#171F2B]'
+                ? 'bg-[#27272A] text-[#F4F4F5]'
+                : 'text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1F1F23]'
             }`}
           >
             {item.icon}
@@ -103,7 +103,7 @@ export function Tabs<T extends string>({
             {isSelected && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2 right-2 bottom-0 h-[2px] rounded-full bg-[#4EC9D3]"
+                className="pointer-events-none absolute left-2 right-2 bottom-0 h-[2px] rounded-full bg-[#2563EB]"
               />
             )}
           </button>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useProjectStore, makeUuid } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { workerAuthHeaders } from '../../lib/workerAuth';
 import type { AssetLibraryItem } from '../../store/types';
 import { Button, Card } from '../../components/ui';
 
@@ -53,7 +54,7 @@ export const AssetsSpace: React.FC = () => {
   const fetchEmbedding = async (text: string, imageBase64?: string): Promise<number[]> => {
     const resp = await fetch('/api/llm/embed', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: workerAuthHeaders(),
       body: JSON.stringify({ text, imageBase64, model: embeddingModel }),
     });
     const data = (await resp.json()) as { values?: number[]; error?: string };

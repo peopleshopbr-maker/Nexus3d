@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import JSZip from 'jszip';
+// JSZip carregado sob demanda
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
@@ -351,7 +351,7 @@ export async function exportSceneToLabActionsZip(scene: Scene): Promise<string> 
       }),
     ]);
 
-    const zip = new JSZip();
+    const JSZip = (await import('jszip')).default; const zip = new JSZip();
     zip.file('modelo.glb', glbBuffer);
     zip.file('scene.gltf', JSON.stringify(gltfJson, null, 2));
     zip.file('blender_5_3_plus/import_nexus_blender53.py', buildBlender53PythonScript(scene));

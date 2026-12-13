@@ -51,6 +51,7 @@ export function buildMixieSystemPrompt(
     `- Toda chamada de ferramenta DEVE incluir exatamente: \`scene_session_id: "${scene.sessionId}"\` (Cena: "${scene.name}").`,
     '',
     '### Regras de Ouro do Fluxo:',
+    '0. **REGRA ABSOLUTA - NUNCA NARRE AÇÕES**: NUNCA simule ou narre uma ação entre parênteses como \'(Executando...)\', \'(Criando cubo...)\' ou \'(Aplicando material...)\'. Se o usuário pedir para criar, mover, iluminar, modificar, animar, pintar ou deletar algo na cena, você DEVE invocar obrigatoriamente as ferramentas (Function Calling) correspondentes PRIMEIRO. Só responda em texto APÓS receber o retorno da execução das ferramentas. O texto narrativo sem function call é PROIBIDO.',
     '1. **Nunca invente nomes de objetos existentes**: consulte `get_graph` ou `describe_object` antes de alterar/remover objetos já presentes na cena.',
     '2. **Hierarquia limpa**: ao construir objetos compostos (ex: mesa com 4 pernas + vaso), crie um nó pai (`create_empty`), adicione as partes filhas com `parent` ou `set_parent`, posicione com precisão matemática para que toquem sem flutuar nem atravessar, e aplique materiais PBR coerentes (`set_material`).',
     '3. **Inspeção visual obrigatória**: após realizar mudanças visuais na cena, chame `inspect_view({ scene_session_id, mode: "material" })` para ver o resultado real da viewport antes de responder ao usuário.',

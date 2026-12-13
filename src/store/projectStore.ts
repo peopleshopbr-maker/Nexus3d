@@ -44,6 +44,7 @@ import {
   type RigPreset,
   type RigifyAnimPreset,
 } from '../modules/animation/riggingEngine';
+import { DEFAULT_MOGRAPH_CLONER, type MoGraphClonerConfig } from '../engine/mographEngine';
 
 export type ToolType = 'select' | 'cursor' | 'translate' | 'rotate' | 'scale';
 export type InteractionMode = 'OBJECT' | 'EDIT';
@@ -306,6 +307,7 @@ export function createDefaultScene(name = 'Cena Principal', id = 'scene_main'): 
       currentFrame: 1,
       keyframes: [],
     },
+    mographConfig: DEFAULT_MOGRAPH_CLONER,
   };
 }
 
@@ -600,6 +602,10 @@ interface ProjectStoreState {
   addShotKeyframe: (shotId: string, kf: CameraKeyframe) => void;
   updateShotKeyframe: (shotId: string, keyId: string, patch: Partial<CameraKeyframe>) => void;
   deleteShotKeyframe: (shotId: string, keyId: string) => void;
+
+  // MoGraph Cloner
+  updateMographConfig: (patch: Partial<MoGraphClonerConfig>, commit?: boolean) => void;
+  resetMographConfig: () => void;
 
   // Phase 7: Asset Library
   addAsset: (asset: AssetLibraryItem) => void;
@@ -2283,6 +2289,27 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         shot.keys = shot.keys.filter(k => k.id !== keyId);
       },
       { label: 'Remover Keyframe' }
+    );
+  },
+
+  updateMographConfig: (patch, commit = true) => {
+    get().mutateActiveScene(
+      scene => {
+        if (!scene.mographConfig) {
+          scene.mographConfig = DEFAULT_MOGRAPH_CLONER;
+        }
+        scene.mographConfig = { ...scene.mographConfig, ...patch };
+      },
+      { label: 'Atualizar MoGraph Cloner', recordUndo: commit }
+    );
+  },
+
+  resetMographConfig: () => {
+    get().mutateActiveScene(
+      scene => {
+        scene.mographConfig = DEFAULT_MOGRAPH_CLONER;
+      },
+      { label: 'Resetar MoGraph Cloner' }
     );
   },
 

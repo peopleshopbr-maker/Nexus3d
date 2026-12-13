@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -78,6 +79,22 @@ import {
   yUpQuatToZUp,
 } from '../src/three/studioExporter';
 import { DEFAULT_MOGRAPH_CLONER } from '../src/engine/mographEngine';
+import {
+  EMBEDDING_MODEL_OPTIONS,
+  GEMINI_MODELS,
+  IMAGE_MODEL_OPTIONS,
+  LEGACY_GEMINI_MODEL_ALIASES,
+  TEXT_MODEL_OPTIONS,
+  getDefaultModel,
+  isKnownGeminiModelId,
+  normalizeGeminiModelId,
+} from '../src/config/geminiModels';
+import {
+  buildGeminiGenerateUrl,
+  detectActionTrigger,
+  resolveGeminiGenerateEndpoint,
+  resolveProviderEndpoint,
+} from '../src/modules/llm/client';
 import { BUILTIN_MOGRAPH_PRESETS } from '../src/library/animationPresets';
 import { computeBooleanGeometry } from '../src/engine/booleanEngine';
 import { createDefaultSplineConfig, createSplineGeometry } from '../src/engine/vectorSplineEngine';
@@ -1576,6 +1593,234 @@ function testTheatreLikeEngine() {
   s2.pause();
 }
 
+function testGeminiModelCatalog() {
+  // 1. IDs têm formato da API e nunca incluem rótulos copiados/aspas/espaços
+  const idFormat = /^[a-z0-9]+(?:[.\-][a-z0-9]+)*$/;
+  for (const m of GEMINI_MODELS) {
+    assert.ok(idFormat.test(m.id), `Model ID inválido: "${m.id}"`);
+    assert.ok(m.label.trim().length > 0, `Modelo ${m.id} sem label`);
+    assert.ok(
+      ['agent', 'fast', 'image', 'embeddings'].includes(m.role),
+      `Modelo ${m.id} com papel desconhecido: ${m.role}`,
+    );
+  }
+
+  // 2. IDs únicos (um ID não pode aparecer duas vezes com rótulos diferentes)
+  assert.equal(new Set(GEMINI_MODELS.map(m => m.id)).size, GEMINI_MODELS.length, 'IDs Gemini duplicados no catálogo');
+
+  // 3. Padrões: exatamente UM por papel, exceto embeddigs/image que aceitam alternativas
+  for (const role of ['agent', 'fast', 'image', 'embeddings'] as const) {
+    const defaults = GEMINI_MODELS.filter(m => m.role === role && m.default);
+    assert.equal(defaults.length, 1, `Papel "${role}" deve ter exatamente 1 padrão, encontrou ${defaults.length}`);
+  }
+
+  // 4. Todos os IDs históricos usados no projeto continuam existindo no catálogo
+  const required = ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-embedding-2'];
+  for (const id of required) {
+    assert.ok(isKnownGeminiModelId(id), `Modelo exigido "${id}" ausente do catálogo`);
+  }
+
+  // 5. Alias legados apontam para IDs reais e são normalizados
+  for (const [legacy, target] of Object.entries(LEGACY_GEMINI_MODEL_ALIASES)) {
+    assert.ok(isKnownGeminiModelId(target), `Alias ${legacy} -> ${target} aponta para ID desconhecido`);
+    assert.equal(normalizeGeminiModelId(legacy), target, `normalizeGeminiModelId deve aplicar alias ${legacy}`);
+  }
+
+  // 6. IDs desconhecidos vazios/ inválidos caem no padrão do papel
+  assert.equal(normalizeGeminiModelId('', 'agent'), getDefaultModel('agent').id);
+  assert.equal(normalizeGeminiModelId('   ', 'agent'), getDefaultModel('agent').id);
+  assert.equal(normalizeGeminiModelId('modelo-inventado', 'agent'), getDefaultModel('agent').id);
+  assert.equal(normalizeGeminiModelId(undefined, 'embeddings'), getDefaultModel('embeddings').id);
+
+  // 7. Seletores de UI não misturam papéis
+  for (const m of TEXT_MODEL_OPTIONS) {
+    assert.ok(m.role === 'agent' || m.role === 'fast', `Modelo de texto ${m.id} não é agent/fast`);
+  }
+  for (const m of IMAGE_MODEL_OPTIONS) assert.equal(m.role, 'image');
+  for (const m of EMBEDDING_MODEL_OPTIONS) assert.equal(m.role, 'embeddings');
+
+  // 8. O catálogo embutido na UI deve ser o MESMO exportado pelo Worker
+  const workerCatalog = functionsGeminiCatalog();
+  assert.deepEqual(
+    workerCatalog.map(m => `${m.id}:${m.role}:${m.tier}`).sort(),
+    GEMINI_MODELS.map(m => `${m.id}:${m.role}:${m.tier}`).sort(),
+    'Worker functions/api/llm/models.ts e src/config/geminiModels.ts devem estar sincronizados',
+  );
+}
+
+/** Lê o catálogo servido por functions/api/llm/models.ts sem depender do runtime do Worker. */
+function functionsGeminiCatalog(): { id: string; role: string; tier: string }[] {
+  const src = fsSync.readFileSync(path.resolve(process.cwd(), 'functions/api/llm/models.ts'), 'utf8');
+  const block = src.match(/GEMINI_CATALOG\s*=\s*\[([\s\S]*?)\n\];/);
+  assert.ok(block, 'functions/api/llm/models.ts deve conter um array GEMINI_CATALOG');
+  const entries: { id: string; role: string; tier: string }[] = [];
+  for (const line of block[1].split('\n')) {
+    const id = line.match(/id:\s*'([^']+)'/)?.[1];
+    if (!id) continue;
+    entries.push({
+      id,
+      role: line.match(/role:\s*'([^']+)'/)?.[1] ?? '',
+      tier: line.match(/tier:\s*'([^']+)'/)?.[1] ?? '',
+    });
+  }
+  return entries;
+}
+
+function testByokPersistenceNeverWritesPlaintext() {
+  // Guarda de contrato estático no store: nenhuma regressão pode voltar a
+  // gravar `JSON.stringify(next)` (que contém chaves BYOK em claro).
+  const settingsSource = fsSync.readFileSync(path.resolve(process.cwd(), 'src/store/settingsStore.ts'), 'utf8');
+  const normalized = settingsSource.replace(/\s+/g, ' ');
+  assert.ok(
+    !normalized.includes('localStorage.setItem(LLM_STORAGE_KEY, JSON.stringify(next))'),
+    'setLlmModels não pode gravar chaves BYOK em texto puro no localStorage',
+  );
+  assert.ok(
+    normalized.includes('persistLlmWithCrypto(next)'),
+    'setLlmModels deve delegar ao caminho criptografado persistLlmWithCrypto',
+  );
+  assert.ok(normalized.includes('withoutExternalKeys'), 'Persistência deve remover chaves externas antes de gravar');
+  assert.ok(settingsSource.includes('pagehide'), 'Persistência BYOK deve flushar em pagehide');
+  assert.ok(settingsSource.includes('visibilitychange'), 'Persistência BYOK deve flushar em visibilitychange');
+  assert.ok(settingsSource.includes('flushLlmPersist'), 'Store deve expor flushLlmPersist()');
+}
+
+function testProviderEndpointsAndActionTrigger() {
+  // ---- 0. endpointUrl realmente chega ao fetch ------------------------
+  const clientSource = fsSync.readFileSync(path.resolve(process.cwd(), 'src/modules/llm/client.ts'), 'utf8');
+  assert.ok(!clientSource.includes("fetch('/api/llm/chat'"), 'client deve respeitar endpointUrl, não hardcodar /api/llm/chat');
+  assert.ok(clientSource.includes('endpointUrl'), 'endpointUrl deve ser lido no client');
+  // Um proxy configurado sem chave também é uma chamada direta (gateway injeta a chave)
+  assert.ok(clientSource.includes('hasCustomEndpoint('), 'proxy sem chave deve ser suportado (hasCustomEndpoint)');
+
+  // ---- 1. endpointUrl respeitado, fallback limpo e barras finais ----------
+  assert.equal(resolveProviderEndpoint('openai', ''), 'https://api.openai.com/v1/chat/completions');
+  assert.equal(resolveProviderEndpoint('openai', '   '), 'https://api.openai.com/v1/chat/completions');
+  assert.equal(resolveProviderEndpoint('local', undefined), 'http://localhost:11434/v1/chat/completions');
+  assert.equal(resolveProviderEndpoint('gemini', 'not a url'), '/api/llm/chat');
+  // Barras finais removidas (sem `//` na rota)
+  assert.equal(
+    resolveProviderEndpoint('openai', 'https://gateway.example.com/v1/chat/completions///'),
+    'https://gateway.example.com/v1/chat/completions',
+  );
+  assert.equal(
+    resolveProviderEndpoint('openrouter', ' http://127.0.0.1:4000/v1/chat/completions/ '),
+    'http://127.0.0.1:4000/v1/chat/completions',
+  );
+  // Proxy relativo ao próprio site é preservado
+  assert.equal(resolveProviderEndpoint('openai', '/api/proxy/openai/v1/chat/completions'), '/api/proxy/openai/v1/chat/completions');
+
+  // ---- 2. URL do Gemini aceita as formas reais de proxy -------------------
+  const official = resolveGeminiGenerateEndpoint({ endpointUrl: '', apiKey: 'k' } as never, 'gemini-4-hydrogen', 'abc');
+  assert.equal(
+    official,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=abc',
+  );
+  assert.equal(
+    buildGeminiGenerateUrl('https://x.dev/v1beta', 'gemini-4-neon'),
+    'https://x.dev/v1beta/models/gemini-4-neon:generateContent',
+  );
+  assert.equal(
+    buildGeminiGenerateUrl('https://x.dev/v1beta/models', 'gemini-4-neon'),
+    'https://x.dev/v1beta/models/gemini-4-neon:generateContent',
+  );
+  const fullEndpoint = 'https://x.dev/v1beta/models/gemini-4-neon:generateContent';
+  assert.equal(buildGeminiGenerateUrl(fullEndpoint, 'gemini-4-hydrogen'), fullEndpoint);
+  // Proxy relativo recebe barra inicial; chave não é duplicada
+  const proxied = resolveGeminiGenerateEndpoint({ endpointUrl: '/api/gemini/v1beta/', apiKey: 'k' } as never, 'gemini-4-hydrogen', 'abc');
+  assert.equal(proxied, '/api/gemini/v1beta/models/gemini-4-hydrogen:generateContent?key=abc');
+  // Proxy que injeta a própria chave: sem chave no cliente → sem `?key=` vazio
+  assert.equal(
+    resolveGeminiGenerateEndpoint({ endpointUrl: 'https://gw.dev/v1beta', apiKey: '' } as never, 'gemini-4-hydrogen', ''),
+    'https://gw.dev/v1beta/models/gemini-4-hydrogen:generateContent',
+  );
+  assert.equal(
+    resolveGeminiGenerateEndpoint({ endpointUrl: 'https://x.dev/g?key=zzz', apiKey: 'k' } as never, 'gemini-4-hydrogen', 'abc'),
+    'https://x.dev/g/models/gemini-4-hydrogen:generateContent?key=zzz',
+    'Chave já presente na URL não pode ser duplicada (caminho do modelo ainda é aplicado)',
+  );
+
+  // ---- 3. mode ANY só com comando real de manipulação --------------------
+  // Comandos claros → gatilho
+  assert.equal(detectActionTrigger('crie um cubo na origem'), 'create');
+  assert.equal(detectActionTrigger('adicionar uma esfera azul'), 'create');
+  assert.equal(detectActionTrigger('mova o cubo para 2 no eixo X'), 'transform');
+  assert.equal(detectActionTrigger('rotacione a câmera 45 graus'), 'transform');
+  assert.equal(detectActionTrigger('delete o objeto que selecionei'), 'delete');
+  assert.equal(detectActionTrigger('crie uma animação de caminhada'), 'animate');
+  assert.equal(detectActionTrigger('aplique um material metálico nesse objeto'), 'material');
+  assert.equal(detectActionTrigger('adicione uma luz pontual'), 'scene');
+
+  // Perguntas e conversa → AUTO (sem gatilho)
+  assert.equal(detectActionTrigger('o que é um rig?'), null);
+  assert.equal(detectActionTrigger('como funciona a câmera?'), null);
+  assert.equal(detectActionTrigger('explique a diferença entre ik e fk'), null);
+  assert.equal(detectActionTrigger('qual a melhor luz para retrato'), null);
+  assert.equal(detectActionTrigger('me mostrar a cena atual'), null, 'Pedido de visualização não deve forçar ferramenta');
+  assert.equal(detectActionTrigger('quero ver o render'), null);
+  assert.equal(detectActionTrigger(''), null);
+  assert.equal(detectActionTrigger('obrigado!'), null);
+
+  // E o client NÃO pode mais forçar ANY fora do gatilho: só pode existir
+  // UMA ocorrência de `'ANY'` e ela deve ser o ternário condicional.
+  assert.ok(
+    clientSource.includes("mode: forceFunctionCalling ? 'ANY' : 'AUTO'"),
+    'client.ts deve usar mode AUTO por padrão e ANY só sob forceFunctionCalling',
+  );
+  assert.equal(
+    (clientSource.match(/'ANY'/g) ?? []).length,
+    1,
+    "mode ANY só pode aparecer no ternário condicional (nenhum uso incondicional de 'ANY')",
+  );
+}
+
+function testWorkspaceArchitectureAndShortcuts() {
+  const appSource = fsSync.readFileSync(path.resolve(process.cwd(), 'src/app/App.tsx'), 'utf8');
+  const hostSource = fsSync.readFileSync(path.resolve(process.cwd(), 'src/app/WorkspaceViewportHost.tsx'), 'utf8');
+  const barSource = fsSync.readFileSync(path.resolve(process.cwd(), 'src/components/WorkspacesBar.tsx'), 'utf8');
+
+  // 1. Zero unmount: a Viewport é um filho de `key` ESTÁVEL dentro de um único
+  //    contêiner flex — nunca dentro de um ramo condicional de aba.
+  assert.ok(
+    !/<Viewport3D[\s>]/.test(appSource),
+    'App.tsx não pode montar <Viewport3D> diretamente: use WorkspaceViewportHost',
+  );
+  assert.ok(appSource.includes('viewportHostNode'), 'App deve manter o host num ReactElement memoizado');
+  assert.ok(
+    /aria-hidden=\{!VIEWPORT_VISIBLE_SPACES\.has\(layout\.activeSpace\)\}/.test(appSource),
+    'O slot da Viewport deve continuar montado e apenas oculto por display',
+  );
+  assert.ok(
+    appSource.includes("display: VIEWPORT_VISIBLE_SPACES.has(layout.activeSpace) ? 'flex' : 'none'"),
+    'Workspaces não-3D devem ocultar o slot com display:none (não desmontar)',
+  );
+  // Nenhum `<Viewport3D` pode estar sob `activeSpace === …` em App.
+  const viewportBlocks = appSource.match(/activeSpace === '[a-z]+'[\s\S]{0,200}Viewport3D/g) ?? [];
+  assert.equal(viewportBlocks.length, 0, 'Nenhum ramo condicional de aba pode montar a Viewport');
+
+  // 2. Host: monta uma vez e troca só display.
+  assert.ok(hostSource.includes('mountedRef'), 'Host deve manter o canvas montado após a primeira exibição');
+  assert.ok(hostSource.includes("display: visible ? 'flex' : 'none'"), 'Host deve alternar display em vez de desmontar');
+  assert.ok(!hostSource.includes('workspaceContext'), 'Host não deve ramificar layout por contexto de aba');
+
+  // 3. Atalhos Ctrl+1..9 com guarda de input e as 9 abas.
+  assert.ok(barSource.includes('isTypingTarget'), 'Atalhos devem ignorar campos de digitação');
+  assert.ok(appSource.includes('workspaceForDigit'), 'App deve usar workspaceForDigit para Ctrl+1..9');
+  const shortcuts = Array.from(barSource.matchAll(/shortcut:\s*'(Ctrl\+[1-9])'/g)).map(m => m[1]);
+  assert.equal(shortcuts.length, 9, 'Cada uma das 9 abas deve declarar um atalho Ctrl+1..9');
+
+  // 4. Rótulos curtos, sem sobreposição funcional.
+  const tabLabels = Array.from(barSource.matchAll(/label:\s*'([^']+)'/g)).map(m => m[1]);
+  assert.deepEqual(tabLabels, [
+    'Assets', 'Cena', 'UV', 'Texturas', 'Pintura', 'Rigging', 'Câmera', 'Animação', 'LabActions',
+  ], 'Rótulos das abas devem ser curtos e sem sobreposição funcional');
+  assert.ok(!tabLabels.some(l => l.includes('&')), 'Nenhum rótulo de aba deve concatenar funções com "&"');
+
+  // 5. Regra de contexto única (timeline/visibilidade) mora em WorkspacesBar.
+  assert.ok(barSource.includes('WORKSPACE_CONTEXT'), 'Regra de contexto por aba deve ser centralizada');
+  assert.ok(barSource.includes('wantsTimeline'), 'Contexto deve declarar a política de timeline');
+}
+
 async function main() {
   const suites: Array<[string, () => void | Promise<void>]> = [
     ['1. Presets, Character Config & Arm Orientation', testPresetsAndCharacterConfig],
@@ -1594,6 +1839,10 @@ async function main() {
     ['14. Dynamic Skeleton Channel & Primary Bone Counts', testDynamicBoneAndChannelCounts],
     ['15. Object Editing, Shortcuts, Pre-Drag Undo/Redo & MoGraph Pipeline', testObjectEditingShortcutsAndMographPipeline],
     ['16. Theatre-like Motion Engine (Project/Sheet/Keyframes/Bezier/JSON)', testTheatreLikeEngine],
+    ['17. Gemini Model Catalog (fonte única, aliases legados, sincronia Worker)', testGeminiModelCatalog],
+    ['18. BYOK Persistence (sem plaintext, flush em pagehide)', testByokPersistenceNeverWritesPlaintext],
+    ['19. Provider Endpoints (endpointUrl/fallback) & Gatilho de Ação (AUTO/ANY)', testProviderEndpointsAndActionTrigger],
+    ['20. Workspace Tabs (zero unmount da Viewport, rótulos únicos, Ctrl+1..9)', testWorkspaceArchitectureAndShortcuts],
   ];
 
   for (const [name, fn] of suites) {

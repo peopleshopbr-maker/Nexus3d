@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import JSZip from 'jszip';
+// JSZip carregado sob demanda
 import type { RiggedMannequin } from './mannequinBuilder';
 import { ALL_BONES } from '../data/studioPresets';
-import { createShapeGeometry as createMographShapeGeometry, evaluateMoGraphCloner, type MoGraphClonerConfig } from '../engine/mographEngine';
+import { createShapeGeometry as createMographShapeGeometry, evaluateMoGraphCloner, type MoGraphClonerConfig, type MoGraphEvalContext } from '../engine/mographEngine';
 import { buildMotionObjectAnimationTracks, createMotionObjectThreeNode } from '../engine/motionSceneEngine';
 import { sharedPhysicsEngine, type MographDynamicsSettings } from '../engine/wasmPhysicsBridge';
 import type {
@@ -475,7 +475,7 @@ export async function exportAlex3dProjectZip(options: {
 export async function createBatchZipBlob(
   files: Array<{ name: string; content: string | Uint8Array | ArrayBuffer }> = [],
 ): Promise<Blob> {
-  const zip = new JSZip();
+  const JSZip = (await import('jszip')).default; const zip = new JSZip();
   for (const f of files) {
     zip.file(f.name, f.content);
   }
@@ -536,7 +536,7 @@ export async function exportMoGraphGlb(options: {
   tempDisposables.push(sharedCloneGeom);
 
   const cloneMeshes: THREE.Mesh[] = [];
-  const { count, colors } = evaluateMoGraphCloner(mographConfig, 0);
+  const { count, colors } = evaluateMoGraphCloner(mographConfig, { time: 0, fps: 30, frame: 0 });
 
   if (mographConfig.visible) {
     for (let i = 0; i < count; i++) {
@@ -603,7 +603,7 @@ export async function exportMoGraphGlb(options: {
     for (let s = 0; s <= sampleCount; s++) {
       const f = (s / sampleCount) * frameCount;
       const tSec = f / safeFps;
-      const evalRes = evaluateMoGraphCloner(mographConfig, tSec);
+      const evalRes = evaluateMoGraphCloner(mographConfig, { time: tSec, fps: 30, frame: Math.round(tSec * 30) });
       activeIndices.forEach((cloneIdx, arrIdx) => {
         const mat = evalRes.matrices[cloneIdx];
         if (!mat) return;
@@ -717,7 +717,7 @@ export function buildBlender53BakeData(options: {
   const safeFps = Math.max(12, Math.min(120, fps));
   const frameCount = Math.max(1, Math.min(180, Math.round(totalFrames)));
 
-  const eval0 = evaluateMoGraphCloner(mographConfig, 0);
+  const eval0 = evaluateMoGraphCloner(mographConfig, { time: 0, fps: 30, frame: 0 });
   if (dynamics?.enabled) {
     sharedPhysicsEngine.bakeCloneSimulation(eval0.matrices, dynamics, frameCount, safeFps);
   }
@@ -743,7 +743,7 @@ export function buildBlender53BakeData(options: {
 
   for (let f = 0; f <= frameCount; f++) {
     const tSec = f / safeFps;
-    const ev = evaluateMoGraphCloner(mographConfig, tSec);
+    const ev = evaluateMoGraphCloner(mographConfig, { time: tSec, fps: 30, frame: Math.round(tSec * 30) });
     const bakedPhys = dynamics?.enabled ? sharedPhysicsEngine.getBakedFrame(f) : null;
 
     activeIndices.forEach((cloneIdx, arrIdx) => {

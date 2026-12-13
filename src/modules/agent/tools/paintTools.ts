@@ -4,6 +4,7 @@ import { bakeMaterialStack } from '../../paint/proceduralTextures';
 import { buildBlender53PythonScript } from '../../../lib/sceneExporter';
 import { errorResult, receiptResult, notFoundErr, clampNum, isFiniteVec3, type ToolContext } from './context';
 import type { ExecutedToolResult } from '../executorTypes';
+import { workerAuthHeaders } from '../../../lib/workerAuth';
 
 export function handleCreateLayeredMaterial(ctx: ToolContext): ExecutedToolResult {
   const { args, store, targetScene } = ctx;
@@ -165,7 +166,7 @@ export async function handleGenerateImage(ctx: ToolContext): Promise<ExecutedToo
   const prompt = String(args.prompt || '');
   const resp = await fetch('/api/llm/image', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: workerAuthHeaders(),
     body: JSON.stringify({ prompt, model: settings.llm.imageModel, aspectRatio: '1:1' }),
   });
   const data = (await resp.json()) as { imageDataUrl?: string; error?: string };

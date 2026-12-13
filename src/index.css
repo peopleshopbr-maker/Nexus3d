@@ -503,6 +503,21 @@
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
+/*
+ * Scroll horizontal sutil para abas de workspace: barra quase invisível,
+ * mantendo o arrasto com a roda/trackpad sem cortar o layout (h-8 = 36px
+ * com o padding do container de abas).
+ */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

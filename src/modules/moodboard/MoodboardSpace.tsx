@@ -22,6 +22,7 @@ import {
 import { useProjectStore, makeUuid } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { MoodboardNode, MoodboardNodeKind } from '../../store/types';
+import { workerAuthHeaders } from '../../lib/workerAuth';
 import { GeminiReliefProvider } from '../generation/providers';
 import { runMixieTurn } from '../agent/agentLoop';
 import { Button, IconButton, Toggle, Card } from '../../components/ui';
@@ -266,7 +267,7 @@ export const MoodboardSpace: React.FC = () => {
           updateMoodboardNode(n.id, { status: 'running' });
           const resp = await fetch('/api/llm/image', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: workerAuthHeaders(),
             body: JSON.stringify({
               prompt,
               model: imageModel,

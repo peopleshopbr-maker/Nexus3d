@@ -74,7 +74,7 @@ export const Slider: React.FC<SliderProps> = ({
       {label && (
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-[#BDBDBD]">{label}</span>
-          <span className="font-mono text-[#8A8A8A]">
+          <span className="font-mono tabular-nums text-[#8A8A8A]">
             {value.toFixed(precision)}
             {unit}
           </span>
@@ -91,7 +91,7 @@ export const Slider: React.FC<SliderProps> = ({
             if (e.key === 'Enter') commitDraft();
             if (e.key === 'Escape') setEditing(false);
           }}
-          className="w-full h-6 px-2 rounded-[6px] bg-[#0C0C0D] border border-[#4169E1] text-xs font-mono text-[#F2F2F2] focus:outline-none"
+          className="w-full h-6 px-2 rounded-[6px] bg-[#0C0C0D] border border-[#4169E1] text-xs font-mono tabular-nums text-[#F2F2F2] focus:outline-none"
         />
       ) : (
         <div
@@ -106,7 +106,8 @@ export const Slider: React.FC<SliderProps> = ({
             style={{ width: `${pct}%` }}
           />
           <span className="relative z-10 text-[10px] text-[#8A8A8A]">{label ? '' : 'val'}</span>
-          <span className="relative z-10 text-[11px] font-mono text-[#F2F2F2]">
+          {/* tabular-nums: evita o valor “trepidar” ao arrastar (dígitos de mesma largura) */}
+          <span className="relative z-10 text-[11px] font-mono tabular-nums text-[#F2F2F2]">
             {value.toFixed(precision)}
             {unit}
           </span>

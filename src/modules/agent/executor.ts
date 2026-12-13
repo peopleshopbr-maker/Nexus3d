@@ -8,6 +8,7 @@ import {
   createDefaultShot,
 } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { workerAuthHeaders } from '../../lib/workerAuth';
 import type {
   CameraFocalMm,
   LightKind,
@@ -1009,8 +1010,8 @@ export async function executeAgentTool(
     const prompt = String(args.prompt || '');
     const resp = await fetch('/api/llm/image', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, model: settings.llm.imageModel, aspectRatio: '1:1' }),
+      headers: workerAuthHeaders(),
+      body: JSON.stringify({ prompt, model: useSettingsStore.getState().llm.imageModel, aspectRatio: '1:1' }),
     });
     const data = (await resp.json()) as { imageDataUrl?: string; error?: string };
     if (!resp.ok || !data.imageDataUrl) {

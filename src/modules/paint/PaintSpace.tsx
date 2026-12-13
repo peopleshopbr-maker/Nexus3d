@@ -24,6 +24,7 @@ import {
 import { useProjectStore, getActiveScene, makeUuid } from '../../store/projectStore';
 import type { PaintBlendMode, PaintLayer, ProceduralPattern } from '../../store/types';
 import { buildBufferGeometryFromSpec } from '../../lib/threeMeshBuilder';
+import { workerAuthHeaders } from '../../lib/workerAuth';
 import { unwrapGeometry, packUvIslands } from '../uv-editor/uvAlgorithms';
 import {
   bakeMaterialStack,
@@ -528,7 +529,7 @@ export const PaintSpace: React.FC = () => {
     try {
       const resp = await fetch('/api/llm/image', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: workerAuthHeaders(),
         body: JSON.stringify({
           prompt: `Seamless PBR tileable material texture: ${aiPrompt}. Flat top-down orthographic studio lighting.`,
           aspectRatio: '1:1',

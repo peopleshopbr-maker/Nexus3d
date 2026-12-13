@@ -27,6 +27,8 @@ export { ProgressBar } from './ProgressBar';
 export type { ProgressBarProps } from './ProgressBar';
 export { SectionHeader } from './SectionHeader';
 export type { SectionHeaderProps } from './SectionHeader';
+export { AxisGrid, AxisInput, AXES, AXIS_BORDER, AXIS_TEXT } from './AxisInput';
+export type { AxisGridProps, AxisInputProps, AxisKey } from './AxisInput';
 export { Select } from './Select';
 export type { SelectOption, SelectProps } from './Select';
 export { Slider } from './Slider';

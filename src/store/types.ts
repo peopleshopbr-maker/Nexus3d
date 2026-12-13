@@ -278,6 +278,8 @@ export interface SceneAnimationState {
   actionSlots?: ActionSlotClip[];
 }
 
+import type { MoGraphClonerConfig } from '../engine/mographEngine';
+
 export interface Scene {
   id: string;
   name: string;
@@ -293,6 +295,7 @@ export interface Scene {
   shots?: CameraShot[];
   activeShotId?: string;
   animation?: SceneAnimationState;
+  mographConfig?: MoGraphClonerConfig;
 }
 
 export interface RuleItem {
