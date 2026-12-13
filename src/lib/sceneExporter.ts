@@ -5,6 +5,7 @@ import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import type { Scene, SceneObject } from '../store/types';
 import { buildBufferGeometryFromSpec, buildStandardMaterialFromSpec } from './threeMeshBuilder';
+import { getActiveMotionStudioState } from '../theatre/motionStudioBridge';
 
 function buildThreeObject(obj: SceneObject, scene: Scene): THREE.Object3D | null {
   if (!obj.visible) return null;
@@ -187,6 +188,7 @@ export function buildBlender53PythonScript(scene: Scene): string {
         : null,
     })),
     keyframes: scene.animation?.keyframes || [],
+    motionStudio: getActiveMotionStudioState(),
   };
 
   const jsonEmbedded = JSON.stringify(payload);
@@ -367,9 +369,79 @@ def run_import():
         return
     bpy.ops.import_scene.gltf(filepath=glb_path)
     
-    # 2. Aplica overlay Python (Materials/Slots, Rigs/Bone Collections, World/HDRI, Cameras/DOF, Collections, Render)
+def setup_motion_studio_keyframes():
+    ms = SCENE_DATA.get("motionStudio")
+    if not ms or not isinstance(ms, dict):
+        return
+    sheets = ms.get("sheets", {})
+    for sheet_name, sheet_data in sheets.items():
+        seq = sheet_data.get("sequence", {})
+        fps = float(seq.get("fps", SCENE_DATA.get("fps", 30)))
+        objs = sheet_data.get("objects", {})
+        for obj_name, obj_data in objs.items():
+            clean_name = obj_name.replace(" [Rig]", "").replace(" [MoGraph]", "")
+            bobj = bpy.data.objects.get(clean_name) or bpy.data.objects.get(obj_name)
+            if not bobj:
+                bmesh = bpy.data.meshes.new(f"{clean_name}_Mesh")
+                bobj = bpy.data.objects.new(clean_name, bmesh)
+                bpy.context.scene.collection.objects.link(bobj)
+            if not bobj.animation_data:
+                bobj.animation_data_create()
+            action = bpy.data.actions.new(name=f"{clean_name}_{sheet_name}_Action")
+            bobj.animation_data.action = action
+            if hasattr(action, "slots") and len(action.slots) > 0:
+                bobj.animation_data.action_slot = action.slots[0]
+
+            tracks = obj_data.get("tracks", {})
+            axis_map = {
+                "position.x": ("location", 0, 1.0),
+                "position.y": ("location", 2, 1.0),
+                "position.z": ("location", 1, -1.0),
+                "rotation.x": ("rotation_euler", 0, 1.0),
+                "rotation.y": ("rotation_euler", 2, 1.0),
+                "rotation.z": ("rotation_euler", 1, 1.0),
+                "scale.x": ("scale", 0, 1.0),
+                "scale.y": ("scale", 2, 1.0),
+                "scale.z": ("scale", 1, 1.0),
+            }
+            for prop_path, kfs in tracks.items():
+                if prop_path not in axis_map or not isinstance(kfs, list):
+                    continue
+                data_path, arr_idx, sign = axis_map[prop_path]
+                for kf in kfs:
+                    val = kf.get("value")
+                    if not isinstance(val, (int, float)):
+                        continue
+                    frame = round(float(kf.get("time", 0.0)) * fps) + 1
+                    arr = getattr(bobj, data_path)
+                    arr[arr_idx] = float(val) * sign
+                    bobj.keyframe_insert(data_path=data_path, index=arr_idx, frame=frame)
+                    # Aplica interpolação e handles Bezier
+                    fcurves = getattr(action, "fcurves", None)
+                    if fcurves:
+                        fc = fcurves.find(data_path, index=arr_idx)
+                        if fc and len(fc.keyframe_points) > 0:
+                            kp = fc.keyframe_points[-1]
+                            easing = kf.get("easing") or {}
+                            if easing.get("kind") == "preset" and easing.get("name") == "step":
+                                kp.interpolation = 'CONSTANT'
+                            elif easing.get("kind") == "preset" and easing.get("name") == "linear":
+                                kp.interpolation = 'LINEAR'
+                            else:
+                                kp.interpolation = 'BEZIER'
+                                kp.handle_left_type = 'FREE'
+                                kp.handle_right_type = 'FREE'
+                                x1 = float(easing.get("x1", 0.42))
+                                y1 = float(easing.get("y1", 0.0))
+                                x2 = float(easing.get("x2", 0.58))
+                                y2 = float(easing.get("y2", 1.0))
+                                kp.handle_left = (frame - (1.0 - x2) * 5.0, kp.co[1] - (1.0 - y2))
+                                kp.handle_right = (frame + x1 * 5.0, kp.co[1] + y1)
+
+    # 2. Aplica overlay Python (Materials/Slots, Rigs/Bone Collections, Motion Studio Keyframes/Bezier, World/HDRI, Cameras/DOF, Collections, Render)
     setup_materials_and_slots()
     setup_rigs_and_bone_collections()
+    setup_motion_studio_keyframes()
     setup_world()
     setup_cameras_and_dof()
     setup_collections()

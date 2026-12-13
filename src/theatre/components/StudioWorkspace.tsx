@@ -15,6 +15,8 @@ import {
 import { useTheatreRevision } from '../hooks/useTheatreObject';
 import { PropertyInspector } from './PropertyInspector';
 import { SequenceTimeline } from './SequenceTimeline';
+import { useProjectStore, getActiveScene } from '../../store/projectStore';
+import { registerActiveMotionStudio, syncSceneObjectsToMotionSheet } from '../motionStudioBridge';
 
 const vec3Schema = (min: number, max: number, precision = 2) =>
   types.compound({
@@ -126,9 +128,16 @@ export const StudioWorkspace: React.FC = () => {
   const [loop, setLoop] = useState(true);
   const [ready, setReady] = useState(false);
 
+  const storeProject = useProjectStore(s => s.project);
+  const activeScene = getActiveScene(storeProject);
   const project = useMemo(() => new TheatreProject('nexus-motion-studio'), []);
   const sheet = useMemo(() => project.sheet('Sequence', { length: 6, fps: 30 }), [project]);
   useTheatreRevision(sheet);
+
+  useEffect(() => {
+    registerActiveMotionStudio(project, sheet);
+    syncSceneObjectsToMotionSheet(sheet, activeScene.objects);
+  }, [project, sheet, activeScene.objects]);
 
   /* Cena Three.js + registro dos Sheet Objects */
   useEffect(() => {
