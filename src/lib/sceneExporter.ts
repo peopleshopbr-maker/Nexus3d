@@ -156,20 +156,36 @@ export function buildBlender53PythonScript(scene: Scene): string {
       strength: scene.world.strength ?? 1.0,
     },
     cameraDof: activeShot?.dof || { enabled: false, aperture: 2.8, focusDistance: 6.5 },
-    // materiais/objetos/keyframes/rig são lidos do GLB — aqui apenas metadados complementares
-    objects: Object.values(scene.objects)
-      .filter(o => o.type === 'CAMERA' || o.type === 'LIGHT')
-      .map(obj => ({
-        id: obj.id,
-        name: obj.name,
-        type: obj.type,
-        collection: obj.collection,
-        pos: obj.transform.pos,
-        rot: obj.transform.rot,
-        scale: obj.transform.scale,
-        light: obj.light || null,
-        camera: obj.camera || null,
-      })),
+    materials: Object.values(scene.materials || {}).map(m => ({
+      id: m.id,
+      name: m.name,
+      baseColor: hexToRgba01(m.baseColor || '#cccccc', m.opacity ?? 1),
+      metallic: m.metallic ?? 0,
+      roughness: m.roughness ?? 0.5,
+      emissive: hexToRgba01(m.emissive || '#000000', 1),
+      emissiveIntensity: m.emissiveIntensity ?? 0,
+    })),
+    objects: Object.values(scene.objects).map(obj => ({
+      id: obj.id,
+      name: obj.name,
+      type: obj.type,
+      collection: obj.collection,
+      pos: obj.transform.pos,
+      rot: obj.transform.rot,
+      scale: obj.transform.scale,
+      light: obj.light || null,
+      camera: obj.camera || null,
+      materialId: obj.materialId || null,
+      materialSlots: obj.materialSlots || (obj.materialId ? [obj.materialId] : []),
+      materialGroups: obj.geometry?.groups || [],
+      rig: obj.rig
+        ? {
+            preset: obj.rig.preset,
+            bones: obj.rig.bones || [],
+            boneCollections: obj.rig.boneCollections || [],
+          }
+        : null,
+    })),
     keyframes: scene.animation?.keyframes || [],
   };
 
@@ -277,6 +293,62 @@ def setup_render():
     bpy.context.scene.render.fps = int(SCENE_DATA.get("fps", 24))
     bpy.context.scene.render.engine = 'BLENDER_EEVEE_NEXT'
 
+def setup_materials_and_slots():
+    mat_map = {}
+    for m in SCENE_DATA.get("materials", []):
+        bmat = bpy.data.materials.get(m["name"]) or bpy.data.materials.new(m["name"])
+        if hasattr(bmat, "use_nodes") and bpy.app.version < (5, 3, 0):
+            bmat.use_nodes = True
+        if bmat.node_tree:
+            bsdf = next((n for n in bmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf:
+                bsdf.inputs["Base Color"].default_value = hex_col(m["baseColor"])
+                bsdf.inputs["Metallic"].default_value = float(m.get("metallic", 0.0))
+                bsdf.inputs["Roughness"].default_value = float(m.get("roughness", 0.5))
+        mat_map[m["id"]] = bmat
+
+    for o in SCENE_DATA.get("objects", []):
+        if o.get("type") != "MESH":
+            continue
+        obj = bpy.data.objects.get(o["name"])
+        if not obj or obj.type != "MESH":
+            continue
+        slots = o.get("materialSlots") or []
+        if slots:
+            obj.data.materials.clear()
+            for slot_id in slots:
+                bmat = mat_map.get(slot_id)
+                if bmat:
+                    obj.data.materials.append(bmat)
+        groups = o.get("materialGroups") or []
+        if groups and hasattr(obj.data, "polygons"):
+            for grp in groups:
+                mat_idx = int(grp.get("materialIndex", 0))
+                tri_start = int(grp.get("start", 0)) // 3
+                tri_count = max(1, int(grp.get("count", 0)) // 3)
+                for poly_idx in range(tri_start, min(tri_start + tri_count, len(obj.data.polygons))):
+                    obj.data.polygons[poly_idx].material_index = mat_idx
+
+def setup_rigs_and_bone_collections():
+    for o in SCENE_DATA.get("objects", []):
+        rig = o.get("rig")
+        if not rig:
+            continue
+        arm_name = f"{o['name']}_Armature"
+        arm_obj = bpy.data.objects.get(arm_name)
+        if not arm_obj:
+            arm_data = bpy.data.armatures.new(arm_name)
+            arm_obj = bpy.data.objects.new(arm_name, arm_data)
+            bpy.context.scene.collection.objects.link(arm_obj)
+        else:
+            arm_data = arm_obj.data
+        if hasattr(arm_data, "collections"):
+            for bc in rig.get("boneCollections", []):
+                cname = bc.get("name", "Bones")
+                if cname not in arm_data.collections:
+                    bcol = arm_data.collections.new(cname)
+                    bcol.is_visible = bool(bc.get("visible", True))
+
 def apply_override_transforms():
     for o in SCENE_DATA.get("objects", []):
         obj = bpy.data.objects.get(o["name"])
@@ -295,7 +367,9 @@ def run_import():
         return
     bpy.ops.import_scene.gltf(filepath=glb_path)
     
-    # 2. Aplica overlay Python (World/HDRI, Cameras/DOF, Collections, Render)
+    # 2. Aplica overlay Python (Materials/Slots, Rigs/Bone Collections, World/HDRI, Cameras/DOF, Collections, Render)
+    setup_materials_and_slots()
+    setup_rigs_and_bone_collections()
     setup_world()
     setup_cameras_and_dof()
     setup_collections()

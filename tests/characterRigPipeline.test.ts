@@ -448,3 +448,12 @@ if (failed > 0) {
   console.error('Falhas:\n' + failures.map(f => ` - ${f}`).join('\n'));
   process.exit(1);
 }
+
+// Compatibilidade com Vitest runner (usado no comando publicar)
+import { describe, it, expect } from 'vitest';
+describe('Character Rig Pipeline (Blender 5.3+)', () => {
+  it('executa todas as 18 verificações de rig, slots e script Blender 5.3+', () => {
+    expect(failed).toBe(0);
+    expect(passed).toBeGreaterThanOrEqual(18);
+  });
+});
