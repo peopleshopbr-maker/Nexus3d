@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { ViewHelper } from 'three/addons/helpers/ViewHelper.js';
 import { Box, Camera, Download, Lightbulb, Upload, Video, Bone, Plus, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { useI18n } from '../../i18n/I18nContext';
@@ -181,6 +183,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({ activeMode = '
     if (!mount) return;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.autoClear = false;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -259,8 +262,21 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({ activeMode = '
     });
     seedDemoAnimation(sheet, targets);
 
+    const orbit = new OrbitControls(camera, renderer.domElement);
+    orbit.enableDamping = true;
+    orbit.dampingFactor = 0.08;
+    orbit.target.set(0, 1.4, 0);
+
+    const viewHelper = new ViewHelper(camera, renderer.domElement);
+    viewHelper.center = orbit.target;
+    const handleGizmoClick = (ev: PointerEvent) => {
+      if (viewHelper.handleClick(ev)) ev.stopPropagation();
+    };
+    renderer.domElement.addEventListener('pointerup', handleGizmoClick);
+
     const controls = new TransformControls(camera, renderer.domElement);
     controls.setSize(0.85);
+    controls.addEventListener('dragging-changed', (e: { value: unknown }) => { orbit.enabled = !e.value; });
     scene.add(controls.getHelper());
     controls.addEventListener('objectChange', () => {
       const obj = controls.object;
@@ -299,8 +315,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({ activeMode = '
         camera.fov = ct.fov;
         camera.updateProjectionMatrix();
       }
-      camera.lookAt(0, 1.4, 0);
+      const dt = last !== null ? Math.min((now - last) / 1000, 0.1) : 0.016;
+      if (viewHelper.animating) viewHelper.update(dt);
+      orbit.update();
+      renderer.clear();
       renderer.render(scene, camera);
+      viewHelper.render(renderer);
       raf = requestAnimationFrame(loopRender);
     };
     raf = requestAnimationFrame(loopRender);
@@ -309,6 +329,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({ activeMode = '
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      renderer.domElement.removeEventListener('pointerup', handleGizmoClick);
+      viewHelper.dispose();
+      orbit.dispose();
       controls.detach();
       controls.dispose();
       scene.traverse((node) => {
