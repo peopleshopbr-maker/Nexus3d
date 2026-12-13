@@ -37,7 +37,7 @@ export interface WorkspaceLayout {
 }
 
 const DEFAULT_LAYOUT: WorkspaceLayout = {
-  activeSpace: 'cena',
+  activeSpace: 'theatre',
   outlinerOpen: true,
   propertiesOpen: true,
   outlinerWidth: 280,
