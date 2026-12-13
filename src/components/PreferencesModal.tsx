@@ -6,8 +6,11 @@
 import React, { useState } from 'react';
 import {
   Sliders, Monitor, Layout, Type, Globe, MousePointerClick,
-  ChevronDown, ChevronRight, RotateCcw, Save, Copy, Check, X, Code2
+  ChevronDown, ChevronRight, RotateCcw, Save, Copy, Check, X, Code2,
+  Sparkles, KeyRound, PlugZap, CheckCircle2, AlertTriangle, ExternalLink
 } from 'lucide-react';
+import { useSettingsStore } from '../store/settingsStore';
+import { GEMINI_MODELS, normalizeGeminiModelId } from '../config/geminiModels';
 import type {
   BlenderInterfacePreferences,
   LineWidthMode,
@@ -85,6 +88,34 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     menus: true,
   });
   const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState<'interface' | 'google-ai'>('interface');
+  const llm = useSettingsStore(s => s.llm);
+  const updateProviderConfig = useSettingsStore(s => s.updateProviderConfig);
+  const setLlmModels = useSettingsStore(s => s.setLlmModels);
+  const setActiveProvider = useSettingsStore(s => s.setActiveProvider);
+  const [aiTesting, setAiTesting] = useState(false);
+  const [aiTestMsg, setAiTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const geminiCfg = llm.providers.gemini;
+  const freeModels = GEMINI_MODELS.filter(m => m.tier === 'free' && (m.role === 'agent' || m.role === 'fast'));
+  const paidModels = GEMINI_MODELS.filter(m => m.tier === 'paid' && (m.role === 'agent' || m.role === 'image'));
+
+  const handleTestGoogleAi = async () => {
+    setAiTesting(true);
+    setAiTestMsg(null);
+    setActiveProvider('gemini');
+    const key = geminiCfg?.apiKey?.trim();
+    if (!key) { setAiTestMsg({ ok: false, text: 'Insira sua chave API gratuita do Google AI Studio (AIzaSy...).' }); setAiTesting(false); return; }
+    try {
+      const model = normalizeGeminiModelId(llm.textModel, 'agent');
+      const res = await fetch(`https://googleapis.com${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] }),
+      });
+      const data = (await res.json()) as { error?: { message?: string } };
+      setAiTestMsg(res.ok ? { ok: true, text: `Conectado ao Google Gemini (${model})!` } : { ok: false, text: `Erro (${res.status}): ${data?.error?.message || 'Falha'}` });
+    } catch (e) { setAiTestMsg({ ok: false, text: e instanceof Error ? e.message : 'Erro de rede' }); }
+    setAiTesting(false);
+  };
   const [savedToast, setSavedToast] = useState(false);
 
   if (!isOpen) return null;
@@ -141,10 +172,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         <div className="flex flex-1 overflow-hidden">
           {/* Left Navigation Column (Blender Preferences Sidebar) */}
           <aside className="w-48 bg-[#121212]/80 border-r border-[#414141]/50 p-2 space-y-1 shrink-0">
-            <div className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-[#4169E1] text-white font-medium shadow-sm">
-              <Monitor className="w-3.5 h-3.5" />
-              <span>{t.interfaceTab}</span>
-            </div>
+            <button type="button" onClick={() => setActiveTab('interface')} className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg font-medium transition cursor-pointer ${activeTab === 'interface' ? 'bg-[#4169E1] text-white shadow-sm' : 'text-[#BDBDBD] hover:bg-[#1E1E22] hover:text-white'}`}><Monitor className="w-3.5 h-3.5" /><span>{t.interfaceTab}</span></button>
+            <button type="button" onClick={() => setActiveTab('google-ai')} className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg font-medium transition cursor-pointer ${activeTab === 'google-ai' ? 'bg-[#4169E1] text-white shadow-sm' : 'text-[#BDBDBD] hover:bg-[#1E1E22] hover:text-white'}`}><Sparkles className="w-3.5 h-3.5" /><span>IA Google Gemini</span></button>
             <div className="pt-3 px-2 text-[11px] text-[#8A8A8A] leading-relaxed">
               Motion Studio <span className="font-mono text-[#4169E1]">Configurações Globais</span>
             </div>
@@ -159,6 +188,40 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
           {/* Right Settings Scroll Area */}
           <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#161617]/60">
+{activeTab === 'google-ai' ? (
+  <div className="space-y-4 max-w-2xl">
+    <div className="p-4 rounded-xl bg-[#1C1C1E] border border-[#4169E1]/40 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-[#4EC9D3]" /><h3 className="text-sm font-semibold text-white">Integração Google Gemini AI</h3></div>
+        <a href="https://google.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-[#6B8EFF] hover:underline"><span>Chave Gratuita AI Studio</span><ExternalLink className="w-3 h-3" /></a>
+      </div>
+      <p className="text-[11px] text-[#A1A1AA]">Configure a chave do Google para usar o Assistente Motion AI em todo o site. Modelos gratuitos ativos agora e modelos pagos do Google prontos para o futuro.</p>
+      <div className="space-y-1.5">
+        <label className="flex items-center gap-1.5 text-[11px] font-medium text-[#E4E4E7]"><KeyRound className="w-3.5 h-3.5 text-[#4169E1]" /><span>Chave API Google AI Studio (AIzaSy...)</span></label>
+        <input type="password" placeholder="AIzaSy..." value={geminiCfg?.apiKey ?? ''} onChange={e => { setActiveProvider('gemini'); updateProviderConfig('gemini', { apiKey: e.target.value }); }} className="w-full h-9 px-3 rounded-lg bg-[#0C0C0D] border border-[#414141]/70 text-xs font-mono text-white focus:border-[#4169E1] focus:outline-none" />
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <label className="block text-[11px] font-medium text-emerald-400">Modelos Google Gratuitos (Ativos)</label>
+          <select value={llm.textModel} onChange={e => { setActiveProvider('gemini'); setLlmModels({ textModel: e.target.value }); updateProviderConfig('gemini', { selectedModel: e.target.value }); }} className="w-full h-9 px-2.5 rounded-lg bg-[#0C0C0D] border border-[#414141]/70 text-xs text-white focus:border-[#4169E1] focus:outline-none">
+            {freeModels.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="block text-[11px] font-medium text-[#8A8A8A]">Modelos Google Pagos (Futuro)</label>
+          <select value={paidModels.some(m => m.id === llm.textModel) ? llm.textModel : ''} onChange={e => { if (!e.target.value) return; setActiveProvider('gemini'); setLlmModels({ textModel: e.target.value }); updateProviderConfig('gemini', { selectedModel: e.target.value }); }} className="w-full h-9 px-2.5 rounded-lg bg-[#0C0C0D] border border-[#414141]/50 text-xs text-[#BDBDBD] focus:border-[#4169E1] focus:outline-none">
+            <option value="">Selecionar modelo pago Google...</option>
+            {paidModels.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 pt-1">
+        <button type="button" onClick={() => { void handleTestGoogleAi(); }} disabled={aiTesting} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4169E1] hover:bg-[#3557C0] disabled:opacity-50 text-white text-xs font-medium cursor-pointer transition"><PlugZap className="w-3.5 h-3.5" /><span>{aiTesting ? 'Testando...' : 'Testar Conexão Google'}</span></button>
+        {aiTestMsg && <span className={`inline-flex items-center gap-1 text-[11px] ${aiTestMsg.ok ? 'text-emerald-400' : 'text-amber-400'}`}>{aiTestMsg.ok ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}{aiTestMsg.text}</span>}
+      </div>
+    </div>
+  </div>
+) : (<>
             {/* 1. Exibição (Display) */}
             <section className="bg-[#121212]/90 border border-[#414141]/50 rounded-xl overflow-hidden">
               <button
@@ -655,6 +718,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 </div>
               )}
             </section>
+</>)}
           </div>
         </div>
 
