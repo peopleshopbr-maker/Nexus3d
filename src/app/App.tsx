@@ -1152,10 +1152,10 @@ export function App() {
           style={{
             width: layout.propertiesWidth,
             display:
-              layout.activeSpace === 'cena' && layout.propertiesOpen ? 'flex' : 'none',
+              'none',
           }}
         >
-          {layout.activeSpace === 'cena' && layout.propertiesOpen && <PropertiesPanel />}
+          {false && <PropertiesPanel />}
         </div>
 
         {/*
