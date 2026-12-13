@@ -30,19 +30,19 @@ export interface GeminiModelCatalogEntry {
 
 export const GEMINI_MODELS: readonly GeminiModelCatalogEntry[] = [
   // ---- Texto / agente -------------------------------------------------------
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (recomendado)', role: 'agent', tier: 'free', default: true },
-  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (raciocínio forte)', role: 'agent', tier: 'paid' },
-  { id: 'gemini-4-neon', label: 'Gemini 4 Neon (frontier)', role: 'agent', tier: 'paid' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', role: 'agent', tier: 'free' },
-  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', role: 'agent', tier: 'free' },
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (rápido/casa)', role: 'fast', tier: 'free', default: true },
-  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', role: 'fast', tier: 'free' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen — Google Gratuito (Recomendado)', role: 'agent', tier: 'free', default: true },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon — Google Pago (Futuro)', role: 'agent', tier: 'paid' },
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon — Google Pago (Futuro)', role: 'agent', tier: 'paid' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash — Google Gratuito', role: 'agent', tier: 'free' },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash — Google Gratuito', role: 'agent', tier: 'free' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite — Google Gratuito (Rápido)', role: 'fast', tier: 'free', default: true },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite — Google Gratuito', role: 'fast', tier: 'free' },
 
   // ---- Imagem ---------------------------------------------------------------
-  { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash-Lite Image (Nano Banana 2 Lite)', role: 'image', tier: 'paid', default: true },
-  { id: 'gemini-nano-banana-3', label: 'Nano Banana 3 (Motion)', role: 'image', tier: 'paid' },
-  { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1', role: 'image', tier: 'paid' },
-  { id: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image (Nano Banana 2)', role: 'image', tier: 'paid' },
+  { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash-Lite Image — Google Pago (Futuro)', role: 'image', tier: 'paid', default: true },
+  { id: 'gemini-nano-banana-3', label: 'Nano Banana 3 — Google Pago (Futuro)', role: 'image', tier: 'paid' },
+  { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1 — Google Pago (Futuro)', role: 'image', tier: 'paid' },
+  { id: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image — Google Pago (Futuro)', role: 'image', tier: 'paid' },
   /** Alternativa sem chave/billing usada por providers.ts quando não há BYOK. */
   { id: 'pollinations-flux-free', label: 'Pollinations Flux (grátis, sem chave)', role: 'image', tier: 'free' },
 

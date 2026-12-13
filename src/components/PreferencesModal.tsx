@@ -146,7 +146,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               <span>{t.interfaceTab}</span>
             </div>
             <div className="pt-3 px-2 text-[11px] text-[#8A8A8A] leading-relaxed">
-              Blender 5.3+ <span className="font-mono text-[#4169E1]">bpy.types.PreferencesView</span>
+              Motion Studio <span className="font-mono text-[#4169E1]">Configurações Globais</span>
             </div>
             {prefs.showDeveloperUi && (
               <div className="mt-2 mx-2 p-2 rounded-lg bg-[#0C0C0D] border border-[#414141]/50 text-[10px] font-mono text-[#6B8EFF]">
@@ -668,13 +668,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{t.resetDefaults}</span>
             </button>
-            <button
-              onClick={handleCopyBpy}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0C0C0D] border border-[#414141]/60 hover:border-[#4169E1] text-[#6B8EFF] transition"
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Code2 className="w-3.5 h-3.5" />}
-              <span>{copied ? t.copied : t.copyBpy}</span>
-            </button>
+{/* Botão técnico bpy oculto na UI */}
           </div>
 
           <div className="flex items-center gap-3">

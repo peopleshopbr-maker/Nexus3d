@@ -46,7 +46,7 @@ export const SplashScreenModal: React.FC<SplashScreenModalProps> = ({
             <NexusLogo size={36} className="shrink-0 shadow-lg shadow-black/50" />
             <div>
               <div className="text-base font-extrabold tracking-tight">Motion Studio</div>
-              <div className="text-[11px] text-[#6B8EFF] font-mono">Blender 5.3.0 LTS Compatible</div>
+              <div className="text-[11px] text-[#6B8EFF] font-mono">3D & Motion Pipeline Ready</div>
             </div>
           </div>
 
@@ -100,7 +100,7 @@ export const SplashScreenModal: React.FC<SplashScreenModalProps> = ({
           >
             <FileCode className="w-4 h-4 text-amber-400" />
             <div>
-              <div className="font-medium">{isPt ? 'Overlay Blender 5.3 & Build' : 'Blender 5.3 Overlay & Build'}</div>
+              <div className="font-medium">{isPt ? 'Pipeline 3D & Exportação' : 'Blender 5.3 Overlay & Build'}</div>
               <div className="text-[10px] text-[#8A8A8A]">instalar_nexus3d.py • build.bat</div>
             </div>
           </button>

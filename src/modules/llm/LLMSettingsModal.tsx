@@ -146,8 +146,8 @@ export const LLMSettingsModal: React.FC<{
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Provedores de IA & Modelos (BYOK)"
-      subtitle="Conecte sua conta Google gratuita ou use chave do AI Studio sem custo."
+      title="Assistente IA Google Gemini (Gratuito & Pago Futuro)"
+      subtitle="Use os modelos gratuitos do Google agora ou ative os modelos pagos do Google no futuro."
       footer={
         <Button variant="primary" onClick={onClose}>
           Concluir
@@ -155,26 +155,12 @@ export const LLMSettingsModal: React.FC<{
       }
     >
       <div className="space-y-4 text-xs">
-        <div className="grid grid-cols-5 gap-1 bg-[#0C0C0D] p-1 rounded-[8px] border border-[#414141]/45">
-          {(
-            ['gemini', 'openai', 'anthropic', 'openrouter', 'local'] as LLMProviderId[]
-          ).map(pid => (
-            <button
-              key={pid}
-              type="button"
-              onClick={() => {
-                setActiveProvider(pid);
-                setTestResult(null);
-              }}
-              className={`py-1.5 px-2 rounded-[6px] text-[11px] font-medium capitalize cursor-pointer transition-colors ${
-                llm.activeProvider === pid
-                  ? 'bg-[#4169E1] text-white'
-                  : 'text-[#8A8A8A] hover:text-[#F2F2F2]'
-              }`}
-            >
-              {pid}
-            </button>
-          ))}
+        <div className="flex items-center justify-between bg-[#0C0C0D] px-3 py-2 rounded-[8px] border border-[#4169E1]/40">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <span className="text-[11px] font-semibold text-[#F2F2F2]">Google Gemini AI (Exclusivo)</span>
+          </div>
+          <span className="text-[10px] text-[#6B8EFF] font-medium">Gratuito Ativo • Pago Google Opcional</span>
         </div>
 
         {llm.activeProvider === 'gemini' ? (

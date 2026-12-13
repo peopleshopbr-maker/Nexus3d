@@ -545,7 +545,7 @@ export interface TranslationCatalog {
 }
 
 const PREFS_CATALOG_PT: TranslationCatalog['prefsModal'] = {
-  title: 'Preferências de Interface (Blender 5.3+)',
+  title: 'Preferências Globais do Motion Studio',
   subtitle: 'Configurações de visualização, editores e Pie Menus',
   interfaceTab: 'Interface',
   display: 'Exibição',
@@ -599,7 +599,7 @@ const PREFS_CATALOG_PT: TranslationCatalog['prefsModal'] = {
 };
 
 const PREFS_CATALOG_EN: TranslationCatalog['prefsModal'] = {
-  title: 'Interface Preferences (Blender 5.3+)',
+  title: 'Motion Studio Global Preferences',
   subtitle: 'Display, editors, translation & Pie Menus',
   interfaceTab: 'Interface',
   display: 'Display',

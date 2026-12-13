@@ -397,7 +397,7 @@ export function App() {
   const exportDiagnostics = useCallback(() => {
     const st = useProjectStore.getState();
     const diag = {
-      app: 'Motion Studio / Blender 5.3 Pipeline',
+      app: 'Motion Studio • 3D & Animation Pipeline',
       timestamp: new Date().toISOString(),
       activeSpace: useSettingsStore.getState().layout.activeSpace,
       sceneSummary: {
@@ -747,7 +747,7 @@ export function App() {
     { id: 'export_gltf', label: 'Exportar Cena 3D (.gltf)', action: () => void handleExport3D('gltf') },
     { id: 'export_obj', label: 'Exportar Cena 3D (.obj)', action: () => void handleExport3D('obj') },
     { id: 'export_stl', label: 'Exportar Cena 3D (.stl)', action: () => void handleExport3D('stl') },
-    { id: 'export_blender53', label: 'Exportar Pacote Blender 5.3+ (.py)', action: () => void handleExport3D('blender53') },
+    { id: 'export_blender53', label: 'Exportar Script de Cena (.py)', action: () => void handleExport3D('blender53') },
     { id: 'add_cube', label: 'Adicionar Cubo', shortcut: 'Shift+A', action: () => addPrimitiveObject('cube') },
     { id: 'add_sphere', label: 'Adicionar Esfera', action: () => addPrimitiveObject('sphere') },
     { id: 'rename_obj', label: 'Renomear Objeto Ativo', shortcut: 'F2', action: openRenameDialog },
@@ -759,7 +759,7 @@ export function App() {
     { id: 'del', label: 'Apagar Seleção', shortcut: 'X', action: deleteSelected },
     { id: 'undo', label: 'Desfazer', shortcut: 'Ctrl+Z', action: undo },
     { id: 'redo', label: 'Refazer', shortcut: 'Ctrl+Shift+Z', action: redo },
-    { id: 'prefs', label: 'Preferências de Interface (Blender 5.3)', shortcut: 'Ctrl+,', action: () => setPrefsOpen(true) },
+    { id: 'prefs', label: 'Preferências Globais do Motion Studio', shortcut: 'Ctrl+,', action: () => setPrefsOpen(true) },
     { id: 'llm', label: 'Provedores de IA & Modelos (BYOK)', action: () => setLlmModalOpen(true) },
     { id: 'rules', label: 'Editar Regras do Assistente Motion', action: () => setRulesOpen(true) },
     { id: 'diag', label: 'Exportar Log de Diagnóstico', action: exportDiagnostics },
@@ -781,7 +781,7 @@ export function App() {
             </span>
             <span className="flex flex-col items-start leading-none">
               <span className="text-[13px] font-bold">Motion Studio</span>
-              <span className="text-[8px] font-medium text-[#8793A4]">Blender 5.3+ • AL3D</span>
+              <span className="text-[8px] font-medium text-[#8793A4]">3D & Motion Pipeline</span>
             </span>
           </button>
           <span className="h-6 w-px bg-[#263140]" aria-hidden="true" />
@@ -911,7 +911,7 @@ export function App() {
                   className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] hover:bg-[#4169E1]/20 cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
-                    <FileCode className="w-3.5 h-3.5 text-[#4169E1]" /> Exportar Blender 5.3+ (.py)
+                    <FileCode className="w-3.5 h-3.5 text-[#4169E1]" /> Exportar Script 3D (.py)
                   </span>
                 </button>
 
@@ -974,7 +974,7 @@ export function App() {
         />
 
         {/*
-         * Ações à direita: UM primário (Exportar Blender 5.3), o resto discreto.
+         * Ações à direita: UM primário (Exportar Cena), o resto discreto.
          * O seletor/badge de modelo de IA foi REMOVIDO da Topbar: status e
          * escolha do modelo vivem só no cabeçalho do Assistente Motion.
          */}
@@ -982,11 +982,11 @@ export function App() {
           <button
             type="button"
             onClick={() => { void handleExport3D('blender53'); }}
-            title="Exportar pipeline Blender 5.3+ (.py / .zip)"
+            title="Exportar pacote completo da cena (.py / .zip)"
             className="h-8 px-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Exportar Blender 5.3</span>
+            <span className="hidden xl:inline">Exportar Cena</span>
           </button>
 
           <button
@@ -1335,7 +1335,7 @@ export function App() {
               size="sm"
               variant="primary"
               onClick={() => {
-                useProjectStore.getState().newProject('Novo Projeto Blender 5.3');
+                useProjectStore.getState().newProject('Novo Projeto Motion Studio');
                 setConfirmNewOpen(false);
                 pushToast('success', 'Novo projeto criado');
               }}
