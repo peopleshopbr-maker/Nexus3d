@@ -64,11 +64,12 @@ export interface MoGraphClonerConfig {
   dimensionMode?: '2D' | '3D';
   colorTag?: string;
   position?: [number, number, number];
-  rotation?: [number, number, number]; // degrees
+  rotation?: [number, number, number];
   scale?: [number, number, number];
   excludedCloneIndices?: number[];
   shapeType: CloneShapeType;
   distribution: ClonerDistribution;
+  sourceObjectId?: string;
   // Grid Array (3D)
   gridCount: [number, number, number];
   gridSpacing: [number, number, number];

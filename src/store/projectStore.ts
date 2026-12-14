@@ -572,6 +572,14 @@ interface ProjectStoreState {
   renameObjectById: (id: string, nextName: string) => boolean;
   setParentById: (childId: string, parentId: string | null) => boolean;
   updateTransformById: (id: string, patch: Partial<ObjectTransform>, recordUndo?: boolean) => void;
+
+  groupSelectedInNull: () => void;
+  ungroupSelected: () => void;
+  resetPSR: (id: string) => void;
+  makeSelectedEditable: () => void;
+  insertKeyframePSR: () => void;
+  applyEasyEase: () => void;
+  addMographCloner: (type: 'linear' | 'grid' | 'radial', targetId?: string) => void;
   updateMaterialByObjectId: (objectId: string, patch: Partial<Material['pbr']>, recordUndo?: boolean) => void;
   addModifierByObjectId: (objectId: string, modType: ModifierType) => ObjectModifier | null;
   removeModifierByObjectId: (objectId: string, modId: string) => void;
@@ -2069,6 +2077,226 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         obj.modifiers = obj.modifiers.filter(m => m.id !== modId);
       },
       { label: 'Remover modificador' }
+    );
+  },
+
+  groupSelectedInNull: () => {
+    const { selectedIds } = get();
+    if (selectedIds.length === 0) return;
+    get().mutateActiveScene(
+      scene => {
+        const selectedObjects = selectedIds.map(id => scene.objects[id]).filter(Boolean) as SceneObject[];
+        if (selectedObjects.length === 0) return false;
+
+        // Calculate world center of selected objects
+        let worldCenter: [number, number, number] = [0, 0, 0];
+        selectedObjects.forEach(obj => {
+          // Get world position (simplified - using local pos since we don't have full matrix here)
+          worldCenter[0] += obj.transform.pos[0];
+          worldCenter[1] += obj.transform.pos[1];
+          worldCenter[2] += obj.transform.pos[2];
+        });
+        worldCenter[0] /= selectedObjects.length;
+        worldCenter[1] /= selectedObjects.length;
+        worldCenter[2] /= selectedObjects.length;
+
+        // Create Null object
+        const nullId = `obj_${makeUuid().slice(0, 8)}`;
+        const nullName = ensureUniqueObjectName(scene, 'Null');
+        scene.objects[nullId] = {
+          id: nullId,
+          name: nullName,
+          type: 'EMPTY',
+          parentId: null,
+          collection: 'Collection',
+          transform: { pos: worldCenter, rot: [0, 0, 0], scale: [1, 1, 1] },
+          visible: true,
+          locked: false,
+          modifiers: [],
+          uvSets: [],
+        };
+        scene.rootIds.push(nullId);
+
+        // Reparent selected objects to the Null, preserving world transforms
+        selectedObjects.forEach(obj => {
+          // Calculate offset from null's world position
+          const offsetX = obj.transform.pos[0] - worldCenter[0];
+          const offsetY = obj.transform.pos[1] - worldCenter[1];
+          const offsetZ = obj.transform.pos[2] - worldCenter[2];
+          obj.parentId = nullId;
+          obj.transform.pos = [offsetX, offsetY, offsetZ];
+        });
+
+        // Update rootIds
+        scene.rootIds = scene.rootIds.filter(id => !selectedIds.includes(id));
+      },
+      { label: 'Agrupar em Null (Alt+G)' }
+    );
+    set({ selectedId: null, selectedIds: [] });
+  },
+
+  ungroupSelected: () => {
+    const { selectedIds } = get();
+    if (selectedIds.length === 0) return;
+    get().mutateActiveScene(
+      scene => {
+        const toUngroup: SceneObject[] = [];
+        selectedIds.forEach(id => {
+          const obj = scene.objects[id];
+          if (obj && obj.type === 'EMPTY') {
+            // Find children of this Null
+            Object.values(scene.objects).forEach(child => {
+              if (child.parentId === id) {
+                toUngroup.push(child);
+              }
+            });
+          }
+        });
+
+        if (toUngroup.length === 0) return false;
+
+        toUngroup.forEach(child => {
+          const parent = child.parentId ? scene.objects[child.parentId] : null;
+          if (parent) {
+            // Convert local to world position relative to parent
+            child.transform.pos = [
+              parent.transform.pos[0] + child.transform.pos[0],
+              parent.transform.pos[1] + child.transform.pos[1],
+              parent.transform.pos[2] + child.transform.pos[2],
+            ];
+          }
+          child.parentId = null;
+          scene.rootIds.push(child.id);
+        });
+
+        // Remove the Null objects that are now empty
+        selectedIds.forEach(id => {
+          const obj = scene.objects[id];
+          if (obj && obj.type === 'EMPTY') {
+            const hasChildren = Object.values(scene.objects).some(child => child.parentId === id);
+            if (!hasChildren) {
+              delete scene.objects[id];
+              scene.rootIds = scene.rootIds.filter(rid => rid !== id);
+            }
+          }
+        });
+      },
+      { label: 'Desagrupar (Shift+G)' }
+    );
+  },
+
+  resetPSR: (id: string) => {
+    get().mutateActiveScene(
+      scene => {
+        const obj = scene.objects[id];
+        if (!obj) return false;
+        obj.transform.pos = [0, 0, 0];
+        obj.transform.rot = [0, 0, 0];
+        obj.transform.scale = [1, 1, 1];
+      },
+      { label: 'Resetar PSR (Alt+R)' }
+    );
+  },
+
+  makeSelectedEditable: () => {
+    const { selectedId } = get();
+    if (!selectedId) return;
+    get().mutateActiveScene(
+      scene => {
+        const obj = scene.objects[selectedId];
+        if (!obj) return false;
+        // Convert parametric primitives to custom geometry
+        if (obj.geometry?.kind === 'primitive') {
+          const geo = buildBufferGeometryFromSpec(obj);
+          const posAttr = geo.getAttribute('position');
+          const normAttr = geo.getAttribute('normal');
+          const uvAttr = geo.getAttribute('uv');
+          const idxAttr = geo.getIndex();
+
+          const positions: number[] = [];
+          const normals: number[] = [];
+          const uvs: number[] = [];
+          const indices: number[] = [];
+
+          if (posAttr) {
+            for (let i = 0; i < posAttr.count; i++) {
+              positions.push(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+            }
+          }
+          if (normAttr) {
+            for (let i = 0; i < normAttr.count; i++) {
+              normals.push(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
+            }
+          }
+          if (uvAttr) {
+            for (let i = 0; i < uvAttr.count; i++) {
+              uvs.push(uvAttr.getX(i), uvAttr.getY(i));
+            }
+          }
+          if (idxAttr) {
+            indices.push(...Array.from(idxAttr.array as Uint16Array | Uint32Array));
+          }
+
+          geo.dispose();
+
+          obj.geometry = {
+            kind: 'custom',
+            customPositions: positions,
+            indices: indices.length > 0 ? indices : undefined,
+            normals: normals.length > 0 ? normals : undefined,
+            uvs: uvs.length > 0 ? uvs : undefined,
+          };
+          obj.name = ensureUniqueObjectName(scene, `${obj.name}_Editable`);
+        }
+        // If it's a MoGraph cloner source, we'd convert instances to individual objects
+        // This is a placeholder for future MoGraph integration
+      },
+      { label: 'Tornar Editável (C)' }
+    );
+  },
+
+  insertKeyframePSR: () => {
+    const state = get();
+    const targetId = state.selectedId;
+    if (!targetId) return;
+    get().insertKeyframe({
+      targetId,
+      frame: state.timelineFrame,
+    });
+  },
+
+  applyEasyEase: () => {
+    const state = get();
+    const targetId = state.selectedId;
+    if (!targetId) return;
+    get().mutateActiveScene(
+      sc => {
+        if (!sc.animation) return false;
+        sc.animation.keyframes = sc.animation.keyframes.map(kf => {
+          if (kf.targetId !== targetId) return kf;
+          return { ...kf, interpolation: 'bezier' };
+        });
+      },
+      { label: 'Easy Ease / Suavizar Curva (F9)' }
+    );
+  },
+
+  addMographCloner: (type: 'linear' | 'grid' | 'radial', targetId?: string) => {
+    const state = get();
+    const objId = targetId || state.selectedId;
+    if (!objId) return;
+    get().mutateActiveScene(
+      scene => {
+        const obj = scene.objects[objId];
+        if (!obj) return false;
+        if (!scene.mographConfig) {
+          scene.mographConfig = DEFAULT_MOGRAPH_CLONER;
+        }
+        scene.mographConfig.distribution = type;
+        scene.mographConfig.sourceObjectId = objId;
+        scene.mographConfig.visible = true;
+      },
+      { label: `Criar Cloner MoGraph (${type})` }
     );
   },
 

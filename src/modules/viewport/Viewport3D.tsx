@@ -52,7 +52,11 @@ import {
 import { createMoGraphInstancedMesh, updateMoGraphInstancedMesh, type MoGraphClonerConfig, DEFAULT_MOGRAPH_CLONER, type MoGraphEvalContext } from '../../engine/mographEngine';
 import { IconButton, Button } from '../../components/ui';
 import { getActiveSpace } from '../../app/WorkspaceViewportHost';
-
+
+import { useCinema4DShortcuts } from '../../hooks/useCinema4DShortcuts';
+import { ViewportShortcutHUD } from '../../components/viewport/ViewportShortcutHUD';
+import { makeObjectEditable, groupObjectsInNull, applyViewportShading } from '../../core/modeling/c4dSceneActions';
+import { executeC4DMeshCommand, executeC4DSelectionCommand } from '../../core/modeling/c4dModelingTools';
 type AxisConstraint = 'none' | 'x' | 'y' | 'z' | 'yz' | 'xz' | 'xy';
 
 interface ModalTransformSession {
@@ -874,6 +878,10 @@ const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, 
     orbit.update();
     orbitRef.current = orbit;
 
+        const onGlobalKeyDown = (ev: KeyboardEvent) => { if (ev.key === 'Control') (window as any).__nexusCtrlDown = true; };
+    const onGlobalKeyUp = (ev: KeyboardEvent) => { if (ev.key === 'Control') (window as any).__nexusCtrlDown = false; };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    window.addEventListener('keyup', onGlobalKeyUp);
     const gizmo = new TransformControls(camera, renderer.domElement);
     gizmo.setSize(0.85);
     threeScene.add(gizmo.getHelper());
@@ -883,6 +891,23 @@ const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, 
     let gizmoStartTransform: ObjectTransform | null = null;
 
     gizmo.addEventListener('dragging-changed', evt => {
+      if ((event as any)?.value && (window as any).__nexusCtrlDown && gizmo.object) {
+        const srcObj = gizmo.object;
+        const cloned = srcObj.clone(true);
+        cloned.name = `${srcObj.name}_Clone`;
+        srcObj.parent?.add(cloned);
+        window.dispatchEvent(
+          new CustomEvent('nexus3d:quick-clone', {
+            detail: {
+              sourceUuid: srcObj.uuid,
+              sourceName: srcObj.name,
+              position: [srcObj.position.x, srcObj.position.y, srcObj.position.z],
+              rotation: [srcObj.rotation.x, srcObj.rotation.y, srcObj.rotation.z],
+              scale: [srcObj.scale.x, srcObj.scale.y, srcObj.scale.z],
+            },
+          })
+        );
+      }
       orbit.enabled = !evt.value;
       if (evt.value) {
         const attached = gizmo.object;
@@ -1918,9 +1943,100 @@ const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, 
   };
 
   const selectedObj = selectedId ? scene.objects[selectedId] : undefined;
+  const c4dSelectedObjects = React.useMemo(() => {
+    if (!selectedId) return [];
+    const obj = objectMapRef.current.get(selectedId);
+    return obj ? [obj] : [];
+  }, [selectedId]);
+
+  const {
+    activeChord,
+    lastExecutedAction,
+    isCtrlPressedRef,
+    handleViewportPointerDown,
+  } = useCinema4DShortcuts({
+    cameraRef: activeCamRef,
+    controlsRef: orbitRef,
+    sceneRef: threeSceneRef,
+    selectedObjects: c4dSelectedObjects,
+    onChangeTransformMode: (mode) => {
+      const gizmo = gizmoRef.current;
+      if (!gizmo) return;
+      if (mode === 'select') {
+        gizmo.getHelper().visible = false;
+        gizmo.enabled = false;
+      } else {
+        gizmo.getHelper().visible = Boolean(selectedId);
+        gizmo.enabled = Boolean(selectedId);
+        gizmo.setMode(mode);
+      }
+    },
+    onChangeShading: (mode) => {
+      if (threeSceneRef.current) applyViewportShading(threeSceneRef.current, mode);
+    },
+    onChangeCameraPreset: (preset) => {
+      const cam = activeCamRef.current;
+      const orbit = orbitRef.current;
+      if (!cam || !orbit) return;
+      const dist = cam.position.distanceTo(orbit.target) || 8;
+      if (preset === 'perspective') cam.position.set(orbit.target.x + dist * 0.6, orbit.target.y + dist * 0.5, orbit.target.z + dist * 0.6);
+      if (preset === 'top') cam.position.set(orbit.target.x, orbit.target.y + dist, orbit.target.z + 0.001);
+      if (preset === 'right') cam.position.set(orbit.target.x + dist, orbit.target.y, orbit.target.z);
+      if (preset === 'front') cam.position.set(orbit.target.x, orbit.target.y, orbit.target.z + dist);
+      cam.lookAt(orbit.target);
+      orbit.update();
+    },
+    onToggleQuadView: () => {
+      window.dispatchEvent(new CustomEvent('nexus3d:toggle-quad-view'));
+    },
+    onMakeEditable: () => {
+      c4dSelectedObjects.forEach(makeObjectEditable);
+    },
+    onGroupInNull: () => {
+      if (threeSceneRef.current) groupObjectsInNull(threeSceneRef.current, c4dSelectedObjects);
+    },
+    onUngroup: () => {
+      // Trigger ungroup via store action
+      const store = useProjectStore.getState();
+      store.ungroupSelected();
+    },
+    onResetPSR: () => {
+      const store = useProjectStore.getState();
+      if (store.selectedId) store.resetPSR(store.selectedId);
+    },
+    onDuplicate: () => {
+      const store = useProjectStore.getState();
+      store.duplicateSelected();
+    },
+    onInsertKeyframe: () => {
+      const store = useProjectStore.getState();
+      store.insertKeyframePSR();
+    },
+    onEasyEase: () => {
+      const store = useProjectStore.getState();
+      store.applyEasyEase();
+    },
+    onMeshCommand: (subKey) => {
+      const activeObj = selectedId ? objectMapRef.current.get(selectedId) : undefined;
+      if (activeObj instanceof THREE.Mesh) {
+        executeC4DMeshCommand(subKey, activeObj);
+      }
+    },
+    onSelectionCommand: (subKey) => {
+      const activeObj = selectedId ? objectMapRef.current.get(selectedId) : undefined;
+      if (activeObj instanceof THREE.Mesh) {
+        const res = executeC4DSelectionCommand(subKey, activeObj, []);
+        if (res) {
+          window.dispatchEvent(new CustomEvent('nexus3d:vertex-selection-updated', { detail: res }));
+        }
+      }
+    },
+  });
+
 
   return (
-    <div className="relative flex-1 flex flex-col bg-[#0C0C0D] overflow-hidden min-w-0 min-h-0">
+    <div className="relative flex-1 flex flex-col bg-[#0C0C0D] overflow-hidden min-w-0 min-h-0" onPointerDownCapture={handleViewportPointerDown}>
+      <ViewportShortcutHUD activeChord={activeChord} lastExecutedAction={lastExecutedAction} />
       {/* Slim Viewport Header */}
       <div className="h-9 px-2.5 bg-[#161617]/95 border-b border-[#414141]/45 flex items-center justify-between gap-2 text-xs z-20 shrink-0 overflow-x-auto">
         <div className="flex items-center gap-1.5 shrink-0">
@@ -2340,3 +2456,8 @@ const Viewport3DView: React.FC<{ isPt: boolean; compact?: boolean }> = ({ isPt, 
     </div>
   );
 };
+
+
+
+
+
